@@ -5740,3 +5740,7 @@ button.closet-match-count:focus-visible { outline: 2px solid #5a121b; outline-of
 .access-places-attribution img { max-width: 120px; height: auto; }
 
 .waitlist-logo-font { font-family: var(--font-logo); font-weight: 500; }
+
+/* Shoe heroes retain their complete outline inside marketplace cards. */
+.listing-card .image-wrap.shoe-fit { background: var(--surface, #f7f4ef); }
+.listing-card .image-wrap.shoe-fit img { object-fit: contain; object-position: center; }

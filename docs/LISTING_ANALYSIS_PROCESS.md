@@ -1,5 +1,14 @@
 # Jouft listing analysis: complete process
 
+Shoe marketplace size-to-fit — November 29, 2026 (implemented locally, not deployed):
+web and native marketplace cards use centered contain fitting for shoe-category
+hero images, including approved mannequin previews and original-photo fallbacks.
+Unused frame space uses the application background; card dimensions are unchanged.
+Other categories and Closet cards retain their existing fitting. Generation,
+image approval, hero selection and stored assets are unchanged. This prevents
+UI cropping only; missing details in generated images cannot be restored by fitting.
+This is a shoe-only exception to the November 28 removal of general safe fitting.
+
 Updated November 28, 2026: release `b1ae31b` is deployed and verified in staging
 and production (production workflow `46183586360`). API and worker services are
 stable in both environments; health and live web assets passed checks. Current

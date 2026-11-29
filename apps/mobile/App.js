@@ -922,6 +922,7 @@ function ListingCard({
   const originalImageUrl = item?.image || item?.images?.[0];
   const cardImages = closet ? closetCardImages(item, [originalImageUrl]) : marketplaceCardImages(item, item?.images?.length ? item.images : [originalImageUrl]);
   const rawImageUrl = cardImages[0];
+  const fitShoeImage = !closet && String(item?.category || '').trim().toLowerCase() === 'shoes';
   const moreButtonRef = useRef(null);
   const pendingMenuDelete = useRef(false);
   const [moreMenuAnchor, setMoreMenuAnchor] = useState(null);
@@ -1000,7 +1001,8 @@ function ListingCard({
       {imageUrl ? (
         <Image
           source={{ uri: imageUrl }}
-          style={[styles.listingImage, closetCardDisabled && styles.listingCardContentDisabled]}
+          resizeMode={fitShoeImage ? 'contain' : 'cover'}
+          style={[styles.listingImage, fitShoeImage && { backgroundColor: theme.surface }, closetCardDisabled && styles.listingCardContentDisabled]}
           onError={() => setImageFailed(true)}
         />
       ) : (
