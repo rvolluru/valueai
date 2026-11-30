@@ -2083,15 +2083,13 @@ def test_shippo_flat_rate_quote_overrides_display_amount_but_keeps_rate_id() -> 
 
     display_quote = _apply_shippo_flat_rate_quote(settings=settings, quote=quote)
 
-    assert display_quote["amount"] == "6.49"
+    assert display_quote["amount"] == "12.00"
     assert display_quote["currency"] == "USD"
     assert display_quote["rate_id"] == "shippo-rate-123"
-    assert "shippo_rate=USD 12.34" in display_quote["debug"]
-    assert "jouft_flat_rate=USD 6.49" in display_quote["debug"]
-    assert "max_weight_oz=32" in display_quote["debug"]
+    assert quote["amount"] == "12.34"  # Provider quote remains unchanged.
 
 
-def test_shippo_flat_rate_quote_does_not_apply_above_weight_limit() -> None:
+def test_standard_shipping_price_ignores_legacy_runtime_limits() -> None:
     from app.main import _apply_shippo_flat_rate_quote
     from app.settings import Settings
 
@@ -2112,7 +2110,8 @@ def test_shippo_flat_rate_quote_does_not_apply_above_weight_limit() -> None:
 
     display_quote = _apply_shippo_flat_rate_quote(settings=settings, quote=quote)
 
-    assert display_quote == quote
+    assert display_quote["amount"] == "12.00"
+    assert display_quote["rate_id"] == quote["rate_id"]
 
 
 def test_google_places_address_suggest_parses_components(monkeypatch) -> None:

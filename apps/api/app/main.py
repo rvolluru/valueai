@@ -6894,14 +6894,30 @@ def list_incoming_offers(
     }
 
 
+def get_shipping_db():
+    # Session advisory locks must not share the cached API connection across threads.
+    connection = Database(get_settings().database_url)
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
 @app.post("/v1/offers/{offer_id}/action", response_model=OfferResponse)
 def action_offer(
     offer_id: str,
     payload: OfferActionRequest,
     principal: AuthPrincipal = Depends(get_request_principal),
-    db: Database = Depends(get_db),
+    db: Database = Depends(get_shipping_db),
     settings: Settings = Depends(get_settings),
 ):
+    with db.analysis_execution_lock(f'trade-shipping:{offer_id}') as acquired:
+        if not acquired:
+            raise HTTPException(409, 'This trade is being updated. Refresh and try again.')
+        return _action_offer_impl(offer_id, payload, principal, db, settings)
+
+
+def _action_offer_impl(offer_id, payload, principal, db, settings):
     offer = db.get_trade_offer_by_id(offer_id)
     if not offer:
         raise HTTPException(status_code=404, detail="Offer not found")
@@ -6995,12 +7011,18 @@ def action_offer(
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     if not updated:
         raise HTTPException(status_code=404, detail="Offer not found")
+    if str(updated.get('status') or '').lower() == 'cancelled':
+        from .shipping_admin import refund_purchase
+        rows = db.fetchall(f'SELECT purchase_id FROM shipping_label_purchases WHERE offer_id={db.param}', (offer_id,))
+        db.commit()
+        for row in rows:
+            try:
+                refund_purchase(db, settings, row[0], principal.subject)
+            except Exception:
+                # Cancellation stays effective; administrators can resolve in the purchase queue.
+                log_json('shipping_cancel_refund_needs_review', offer_id=offer_id, purchase_id=row[0])
     if str(updated.get("status") or "").lower() == "accepted":
-        try:
-            _auto_create_labels_for_accepted_offer_and_notify(db=db, offer=updated, settings=settings)
-        except Exception:
-            # Do not block offer acceptance if shipping providers/email providers are temporarily unavailable.
-            pass
+        # Acceptance never purchases postage. Each sender confirms their own label separately.
         recipient_subject = str(updated.get("from_subject") or "").strip()
         if recipient_subject and recipient_subject != principal.subject:
             target = db.get_listing_by_id(str(updated.get("target_listing_id") or "")) or {}
@@ -7781,6 +7803,32 @@ def _refresh_shipment_tracking_status(*, db: Database, settings: Settings, shipm
     return shipment
 
 
+CONTIGUOUS_SHIPPING_STATES = frozenset("AL AZ AR CA CO CT DE FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
+
+
+def _require_standard_shipping_region(*addresses):
+    for address in addresses:
+        if str(address.get('country') or 'US').upper().strip() != 'US' or str(address.get('state') or '').upper().strip() not in CONTIGUOUS_SHIPPING_STATES:
+            raise HTTPException(400, 'Shipping is supported only within the contiguous 48 US states and Washington, DC. Alaska, Hawaii, territories and military addresses are not supported.')
+
+
+def _shipping_delivery_estimate(rate):
+    # Carrier duration is not a guaranteed date; actual handoff may occur after label purchase.
+    try:
+        days = int(rate.get('estimated_days'))
+    except (ValueError, TypeError):
+        return {'estimated_arrival_date': None, 'delivery_estimate': 'Delivery estimate unavailable from carrier.'}
+    if days < 1 or days > 60:
+        return {'estimated_arrival_date': None, 'delivery_estimate': 'Delivery estimate unavailable from carrier.'}
+    arrival = datetime.now(timezone.utc).date()
+    remaining = days
+    while remaining:
+        arrival += timedelta(days=1)
+        if arrival.weekday() < 5:
+            remaining -= 1
+    return {'estimated_arrival_date': arrival.isoformat(), 'delivery_estimate': f'Estimated arrival {arrival.isoformat()} if handed to the carrier today. Carrier estimate: {days} business days; holidays, cutoff times and later drop-off may delay arrival. Not guaranteed.'}
+
+
 def _shippo_quote_rate(
     *,
     settings: Settings,
@@ -7796,9 +7844,12 @@ def _shippo_quote_rate(
     if not _contact_complete(from_addr) or not _contact_complete(to_addr):
         return {"status": "awaiting_contact", "carrier": "USPS", "service_level": "Priority Mail", "debug": "from/to contact info (email + phone) is incomplete"}
 
+    _require_standard_shipping_region(from_addr, to_addr)
     base = settings.shippo_api_base_url.rstrip("/")
     headers = {"Authorization": f"ShippoToken {key}", "Content-Type": "application/json"}
-    package_weight_oz = float(parcel_weight_oz or settings.shippo_parcel_weight_oz)
+    if parcel_weight_oz is not None and float(parcel_weight_oz) > 80:
+        raise HTTPException(400, 'Estimated packed weight exceeds the 5 lb standard shipping allowance. Contact support.')
+    package_weight_oz = 80.0  # Purchase the full five-pound allowance, including packaging.
     shipment_payload = {
         "address_from": {
             "name": from_addr.get("name"),
@@ -7823,7 +7874,7 @@ def _shippo_quote_rate(
             "phone": to_addr.get("phone"),
         },
         "parcels": [{
-            "length": "12", "width": "10", "height": "6", "distance_unit": "in",
+            "length": "16", "width": "12", "height": "8", "distance_unit": "in",
             "weight": str(package_weight_oz), "mass_unit": "oz",
         }],
         "async": False,
@@ -7832,15 +7883,22 @@ def _shippo_quote_rate(
         with httpx.Client(timeout=20.0) as client:
             ship = client.post(f"{base}/shipments/", json=shipment_payload, headers=headers)
             if ship.status_code >= 400:
-                return {"status": "shippo_shipment_error", "carrier": "USPS", "service_level": "Priority Mail", "debug": f"shipment_http_{ship.status_code}: {ship.text[:500]}"}
-            rates = ship.json().get("rates") or []
+                try:
+                    error_response = ship.json()
+                except (ValueError, TypeError):
+                    error_response = {'http_status': ship.status_code}
+                return {"status": "shippo_shipment_error", "carrier": "USPS", "service_level": "Priority Mail", "_rates_response": error_response, "debug": f"shipment_http_{ship.status_code}"}
+            response_body = ship.json()
+            rates = response_body.get("rates") or []
             if not isinstance(rates, list) or not rates:
-                return {"status": "shippo_no_rates", "carrier": "USPS", "service_level": "Priority Mail", "debug": f"shipment_has_no_rates: {ship.text[:500]}"}
+                return {"status": "shippo_no_rates", "carrier": "USPS", "service_level": "Priority Mail", "debug": f"shipment_has_no_rates: {ship.text[:500]}", "_rates_response": response_body}
             rates_sorted = sorted(rates, key=lambda r: float(r.get("amount") or 1e9))
             chosen = next((r for r in rates_sorted if str(r.get("provider") or "").lower() == "usps"), rates_sorted[0])
             rate_id = str(chosen.get("object_id") or "").strip()
             return {
                 "status": "quoted",
+                **_shipping_delivery_estimate(chosen),
+                "_rates_response": response_body,
                 "carrier": str(chosen.get("provider") or "USPS"),
                 "service_level": str((chosen.get("servicelevel") or {}).get("name") if isinstance(chosen.get("servicelevel"), dict) else (chosen.get("servicelevel") or "Priority Mail")),
                 "amount": str(chosen.get("amount") or ""),
@@ -7853,35 +7911,12 @@ def _shippo_quote_rate(
 
 
 def _apply_shippo_flat_rate_quote(*, settings: Settings, quote: dict[str, str]) -> dict[str, str]:
-    if str(quote.get("status") or "").lower() != "quoted":
+    if quote.get('status') != 'quoted':
         return quote
-    if not bool(getattr(settings, "shippo_flat_rate_enabled", False)):
-        return quote
-    try:
-        parcel_weight_oz = float(quote.get("parcel_weight_oz") or settings.shippo_parcel_weight_oz)
-        max_weight_oz = float(settings.shippo_flat_rate_max_weight_oz)
-    except (TypeError, ValueError):
-        return quote
-    if parcel_weight_oz > max_weight_oz:
-        return quote
-
-    real_amount = str(quote.get("amount") or "").strip()
-    real_currency = str(quote.get("currency") or "").strip() or "USD"
-    debug_parts = [str(quote.get("debug") or "").strip()] if quote.get("debug") else []
-    if real_amount:
-        debug_parts.append(f"shippo_rate={real_currency} {real_amount}")
-    debug_parts.append(
-        f"jouft_flat_rate={settings.shippo_flat_rate_currency} {settings.shippo_flat_rate_amount}; max_weight_oz={max_weight_oz:g}"
-    )
-    return {
-        **quote,
-        "amount": str(settings.shippo_flat_rate_amount),
-        "currency": str(settings.shippo_flat_rate_currency or real_currency or "USD"),
-        "debug": "; ".join(debug_parts),
-    }
+    return {**quote, 'amount': '12.00', 'currency': 'USD'}
 
 
-def _shippo_buy_label_from_rate(*, settings: Settings, rate_id: str) -> dict[str, str]:
+def _shippo_buy_label_from_rate(*, settings: Settings, rate_id: str, metadata: str = "") -> dict[str, str]:
     key = (settings.shippo_api_key or "").strip()
     if not key:
         return {"status": "awaiting_shippo_config", "carrier": "USPS", "service_level": "Priority Mail", "debug": "SHIPPO_API_KEY is not configured"}
@@ -7891,18 +7926,19 @@ def _shippo_buy_label_from_rate(*, settings: Settings, rate_id: str) -> dict[str
     headers = {"Authorization": f"ShippoToken {key}", "Content-Type": "application/json"}
     try:
         with httpx.Client(timeout=20.0) as client:
-            txn = client.post(f"{base}/transactions/", json={"rate": rate_id, "label_file_type": "PDF", "async": False}, headers=headers)
+            txn = client.post(f"{base}/transactions/", json={"rate": rate_id, "label_file_type": "PDF", "async": False, "metadata": metadata}, headers=headers)
             if txn.status_code >= 400:
                 return {"status": "shippo_transaction_error", "carrier": "USPS", "service_level": "Priority Mail", "debug": f"transaction_http_{txn.status_code}: {txn.text[:500]}"}
             tx = txn.json()
             tx_label_url = str(tx.get("label_url") or tx.get("label_url_pdf") or tx.get("label_file") or tx.get("label_file_url") or "").strip()
             tx_status = str(tx.get("status") or "").strip().upper()
             return {
-                "status": ("label_created" if tx_label_url and tx_status in {"SUCCESS", "QUEUED", "WAITING"} else "awaiting_label_url"),
+                "status": ("label_created" if tx_label_url and tx_status == "SUCCESS" else "awaiting_label_url"),
                 "carrier": str(tx.get("carrier") or "USPS"),
                 "service_level": str((tx.get("servicelevel") or {}).get("name") if isinstance(tx.get("servicelevel"), dict) else (tx.get("servicelevel") or "Priority Mail")),
                 "tracking_number": str(tx.get("tracking_number") or ""),
                 "label_url": tx_label_url,
+                "transaction_id": str(tx.get("object_id") or ""),
                 "debug": f"tx_status={tx_status or 'UNKNOWN'}; has_label_url={'yes' if tx_label_url else 'no'}",
             }
     except Exception:
@@ -8363,7 +8399,7 @@ def _shippo_buy_label(
                 }
             txn = client.post(
                 f"{base}/transactions/",
-                json={"rate": rate_id, "label_file_type": "PDF", "async": False},
+                json={"rate": rate_id, "label_file_type": "PDF", "async": False, "metadata": metadata},
                 headers=headers,
             )
             if txn.status_code >= 400:
@@ -8383,7 +8419,7 @@ def _shippo_buy_label(
             )
             tx_label_url = str(tx_label_url or "").strip()
             tx_status = str(tx.get("status") or "").strip().upper()
-            status = "label_created" if tx_label_url and tx_status in {"SUCCESS", "QUEUED", "WAITING"} else "awaiting_label_url"
+            status = "label_created" if tx_label_url and tx_status == "SUCCESS" else "awaiting_label_url"
             return {
                 "status": status,
                 "carrier": str(chosen.get("provider") or "USPS"),
@@ -8392,6 +8428,7 @@ def _shippo_buy_label(
                 "currency": str(chosen.get("currency") or "USD"),
                 "tracking_number": str(tx.get("tracking_number") or ""),
                 "label_url": tx_label_url,
+                "transaction_id": str(tx.get("object_id") or ""),
                 "debug": f"tx_status={tx_status or 'UNKNOWN'}; has_label_url={'yes' if tx_label_url else 'no'}; tx_obj={json.dumps(tx)[:700]}",
             }
     except Exception:
@@ -8587,7 +8624,11 @@ def _create_or_refresh_trade_shipment_for_subject(
         ),
         None,
     )
-    if existing_leg and str(existing_leg.get("status") or "").lower() == "label_created" and str(existing_leg.get("label_url") or "").strip():
+    if existing_leg and str(existing_leg.get("label_url") or "").strip():
+        purchase = db.fetchone(f'SELECT result_json FROM shipping_label_purchases WHERE offer_id={db.param} AND owner_subject={db.param}', (offer_id, subject))
+        db.commit()
+        if purchase and json.loads(purchase[0]).get('refund'):
+            raise HTTPException(409, 'A refund has been requested for this label. Contact support before using it.')
         return _hydrate_shipment_party_fields(db, existing_leg)
     if existing_leg:
         existing_leg = _hydrate_shipment_party_fields(db, existing_leg)
@@ -8602,26 +8643,19 @@ def _create_or_refresh_trade_shipment_for_subject(
         receiver_profile["email"] = receiver_profile.get("email") or receiver_contact.get("email")
         receiver_profile["phone"] = receiver_profile.get("phone") or receiver_contact.get("phone")
 
-    quote = _shippo_quote_rate(
-        settings=settings,
-        from_addr=sender_profile,
-        to_addr=receiver_profile,
-        parcel_weight_oz=parcel_weight_oz,
-    )
-    chosen_rate_id = str(rate_id or quote.get("rate_id") or "").strip()
-    label_result = _shippo_buy_label_from_rate(settings=settings, rate_id=chosen_rate_id)
-    if str(label_result.get("status") or "").lower() == "label_created":
-        label_result["amount"] = quote.get("amount") or label_result.get("amount") or ""
-        label_result["currency"] = quote.get("currency") or label_result.get("currency") or "USD"
-    if not chosen_rate_id:
-        label_result = {
-            "status": quote.get("status") or "shippo_no_rate_id",
-            "carrier": quote.get("carrier") or "USPS",
-            "service_level": quote.get("service_level") or "Priority Mail",
-            "amount": quote.get("amount") or "",
-            "currency": quote.get("currency") or "USD",
-            "debug": quote.get("debug") or "rate_id unavailable",
-        }
+    _require_standard_shipping_region(sender_profile, receiver_profile)
+    from .label_purchases import purchase_once, require_quote
+    snapshot = _shipping_confirmation_snapshot(sender_profile, receiver_profile, parcel_weight_oz)
+    # A completed durable purchase may be replayed to recover a failed shipment save.
+    purchase = db.fetchone(f'SELECT status FROM shipping_label_purchases WHERE offer_id={db.param} AND owner_subject={db.param}', (offer_id, subject))
+    db.commit()
+    quoted = require_quote(db, offer_id=offer_id, subject=subject, rate_id=rate_id, snapshot=snapshot) if not purchase else {}
+    def buy(metadata):
+        result = _shippo_buy_label_from_rate(settings=settings, rate_id=str(rate_id or ''), metadata=metadata)
+        return {**result, 'amount': quoted.get('provider_amount'), 'currency': quoted.get('provider_currency')}
+    from .shippo_purchase_recovery import recover
+    label_result = purchase_once(db, offer_id=offer_id, subject=subject, rate_id=str(rate_id or ''), buy=buy,
+        reconcile=lambda metadata, previous: recover(settings, metadata, previous))
 
     if existing_leg:
         updated = db.update_trade_shipment_label(
@@ -8681,11 +8715,20 @@ def _create_or_refresh_trade_shipment_for_subject(
     return created
 
 
+def _shipping_confirmation_snapshot(from_addr, to_addr, weight):
+    # Persist exactly what the sender confirms; contact-only email/phone changes do not invalidate postage.
+    fields = ('name', 'line1', 'line2', 'city', 'state', 'postal', 'country')
+    return {'from': {k: from_addr.get(k) or '' for k in fields},
+            'to': {k: to_addr.get(k) or '' for k in fields},
+            'parcel': {'weight_oz': 80.0, 'length': 16, 'width': 12, 'height': 8, 'distance_unit': 'in'},
+            'limitations': 'USD 12 each way. Maximum packed weight 5 lb (80 oz); outside dimensions at most 16 × 12 × 8 inches (rotate box to compare). Contiguous 48 US states and DC only. Larger or heavier packages are not supported; contact support before purchasing.'}
+
+
 @app.post("/v1/offers/{offer_id}/shipping-quote", response_model=ShippingQuoteResponse)
 def get_shipping_quote(
     offer_id: str,
     principal: AuthPrincipal = Depends(get_request_principal),
-    db: Database = Depends(get_db),
+    db: Database = Depends(get_shipping_db),
     settings: Settings = Depends(get_settings),
 ):
     offer = db.get_trade_offer_by_id(offer_id)
@@ -8702,6 +8745,7 @@ def get_shipping_quote(
     to_full = _subject_shipping_snapshot(db, to_subject, settings)
     to_addr["email"] = to_full.get("email")
     to_addr["phone"] = to_full.get("phone")
+    _require_standard_shipping_region(from_addr, to_addr)
     outbound_listing = db.get_listing_by_id(from_listing_id)
     quote = _shippo_quote_rate(
         settings=settings,
@@ -8709,8 +8753,19 @@ def get_shipping_quote(
         to_addr=to_addr,
         parcel_weight_oz=_estimated_shipping_weight_oz_from_listing(outbound_listing, settings),
     )
+    from .shipping_rate_logs import save_rate_log
+    save_rate_log(db, offer_id=offer_id, subject=principal.subject, listing_id=from_listing_id, quote=quote)
     display_quote = _apply_shippo_flat_rate_quote(settings=settings, quote=quote)
+    confirmation = _shipping_confirmation_snapshot(from_addr, to_addr, _estimated_shipping_weight_oz_from_listing(outbound_listing, settings))
+    expires_at = None
+    if display_quote.get('rate_id') and display_quote.get('status') == 'quoted':
+        from .label_purchases import save_quote
+        expires_at = save_quote(db, offer_id=offer_id, subject=principal.subject,
+                                rate_id=display_quote['rate_id'], snapshot={**confirmation, 'amount': display_quote.get('amount'), 'currency': display_quote.get('currency'), 'provider_amount': quote.get('amount'), 'provider_currency': quote.get('currency')})
     return ShippingQuoteResponse(
+        confirmation=confirmation, expires_at=expires_at,
+        estimated_arrival_date=display_quote.get("estimated_arrival_date"),
+        delivery_estimate=display_quote.get("delivery_estimate") or "Delivery estimate unavailable from carrier.",
         offer_id=offer_id,
         actor_subject=principal.subject,
         status=display_quote.get("status") or "unknown",
@@ -8728,7 +8783,7 @@ def create_shipping_labels(
     offer_id: str,
     payload: ShippingLabelCreateRequest | None = None,
     principal: AuthPrincipal = Depends(get_request_principal),
-    db: Database = Depends(get_db),
+    db: Database = Depends(get_shipping_db),
     settings: Settings = Depends(get_settings),
 ):
     payload = payload or ShippingLabelCreateRequest()
@@ -8757,13 +8812,19 @@ def create_shipping_labels(
     )
     if (not offer.get("from_receive_address") or not offer.get("to_receive_address")) and not existing_leg_has_addresses:
         raise HTTPException(status_code=400, detail="Both users must select a receive shipping address before creating labels")
-    created_or_updated = _create_or_refresh_trade_shipment_for_subject(
-        db=db,
-        offer=offer,
-        subject=principal.subject,
-        settings=settings,
-        rate_id=payload.rate_id,
-    )
+    with db.analysis_execution_lock(f'trade-shipping:{offer_id}') as acquired:
+        if not acquired:
+            raise HTTPException(409, 'Shipping label is already being processed. Refresh its status.')
+        offer = db.get_trade_offer_by_id(offer_id)
+        if not offer or str(offer.get('status') or '').lower() != 'accepted':
+            raise HTTPException(409, 'Trade is no longer accepted')
+        created_or_updated = _create_or_refresh_trade_shipment_for_subject(
+            db=db,
+            offer=offer,
+            subject=principal.subject,
+            settings=settings,
+            rate_id=payload.rate_id,
+        )
     shipments_all = [_hydrate_shipment_party_fields(db, s) for s in db.list_shipments_for_offer(offer_id)]
     shipments = _visible_shipments_for_subject(shipments=shipments_all, subject=principal.subject)
     email_result = "skipped_no_label"
@@ -8808,7 +8869,7 @@ def list_shipping_labels(
 def get_shipping_label_document(
     shipment_id: str,
     principal: AuthPrincipal = Depends(get_request_principal),
-    db: Database = Depends(get_db),
+    db: Database = Depends(get_shipping_db),
     settings: Settings = Depends(get_settings),
 ):
     shipment = db.get_trade_shipment_by_id(shipment_id)
@@ -8816,6 +8877,11 @@ def get_shipping_label_document(
         raise HTTPException(status_code=404, detail="Shipment not found")
     if principal.subject != shipment.get("from_subject"):
         raise HTTPException(status_code=403, detail="Forbidden")
+    purchase = db.fetchone(f'SELECT result_json FROM shipping_label_purchases WHERE offer_id={db.param} AND owner_subject={db.param}',
+                           (shipment.get('offer_id'), principal.subject))
+    db.commit()
+    if purchase and json.loads(purchase[0]).get('refund'):
+        raise HTTPException(409, 'A refund has been requested for this label. Contact support before using it.')
     if settings.shipping_reminder_auto_track:
         shipment = _refresh_shipment_tracking_status(db=db, settings=settings, shipment=shipment)
     return {
@@ -11682,3 +11748,7 @@ async def analyze(
         },
     )
     return response
+
+
+from .shipping_admin import router_for as shipping_admin_router
+app.include_router(shipping_admin_router(get_shipping_db, get_settings, require_admin_user))

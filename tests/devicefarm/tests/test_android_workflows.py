@@ -414,7 +414,7 @@ def shipping_quote_label(t):
     assert offer['status'] == 'accepted' and offer['target_listing']['title'] == f['target_title']
     c.offer(f['target_title']); a.tap('Get Shipping Quote', scroll=True)
     t.labels(f['quote_amount']); t.labels(f['currency'])
-    a.tap('Create Label', scroll=True); a.wait('Shipping label created.', 120)
+    a.tap('Get shipping label', scroll=True); a.tap('Purchase label'); a.wait('Shipping label created.', 120)
     rows = t.api.get('/v1/offers/' + f['offer_id'] + '/shipping-labels')['shipments']
     own = [row for row in rows if row.get('label_url')]
     assert own and all(row['offer_id'] == f['offer_id'] for row in own)

@@ -1,3 +1,6 @@
+import AdminShippingRates from './components/AdminShippingRates'
+import AdminShippingPurchases from './components/AdminShippingPurchases'
+import { shippingConfirmationText } from '../../../packages/app-client/src/shippingConfirmation.mjs'
 import { isAlreadySignedInError } from './lib/authSession.mjs'
 import AccessRequestPage from './components/AccessRequestPage'
 import AdminAccessRequests from './components/AdminAccessRequests'
@@ -5803,9 +5806,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
         if (updatedOffer?.status === 'accepted') {
           setSavedListingNotice('Trade accepted successfully. This trade is now in Accepted.')
           setOfferStatusFilter('active')
-          try {
-            await createShippingLabelsForOffer(offerId)
-          } catch {}
+          // Postage is purchased separately when the sender is ready to ship.
         } else if (actorAccepted) {
           setSavedListingNotice('Your acceptance is recorded. Waiting for the other user to accept.')
           setOfferStatusFilter('active')
@@ -5955,7 +5956,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
 
   async function createShippingLabelsForOffer(offerId) {
     const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-    const quote = shippingQuoteByOffer[offerId] || null
+    const quote = await loadShippingQuoteForOffer(offerId)
+    if (!window.confirm(shippingConfirmationText(quote))) return []
     const payload = await createShippingLabelsRemote({
       apiBaseUrl,
       apiKey: clerkEnabled ? '' : apiKey.trim(),
@@ -8698,13 +8700,17 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                   type="button"
                                   onClick={async () => {
                                     try {
-                                      await createShippingLabelsForOffer(offer.offer_id)
+                                      if (offerShipments.some(s => s.label_url)) {
+                                        const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
+                                        const response = await fetchShippingLabelsRemote({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim(), bearerToken, offerId: offer.offer_id })
+                                        setShippingLabelsByOffer(prev => ({ ...prev, [offer.offer_id]: response.shipments || [] }))
+                                      } else await createShippingLabelsForOffer(offer.offer_id)
                                     } catch (err) {
                                       setSavedListingNotice(err.message || 'Failed to load shipping labels.')
                                     }
                                   }}
                                 >
-                                  Refresh Labels
+                                  {offerShipments.some(s => s.label_url) ? 'Refresh labels' : 'Get shipping label'}
                                 </button>
                               </div>
                             </div>
@@ -9131,6 +9137,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       ['users', 'Users', adminUsers.length],
                       ['trial_invitations', 'Trial invitations', 0],
                       ['access_requests', 'Access requests', 0],
+                      ['shipping_purchases', 'Shipping purchases', 0],
+                      ['shipping_rates', 'Shippo rates', 0],
                       ['analysis', 'Recent debug', adminFiltered.length],
                     ].map(([key, label, count]) => (
                       <button key={key} type="button" className={adminQueue === key ? 'primary small' : 'ghost small'} onClick={() => setAdminQueue(key)}>
@@ -9226,6 +9234,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                   {adminQueue === 'marketplace_intelligence' && (
                     <AdminMarketplaceIntelligence report={adminMarketplaceReport} />
                   )}
+                  {adminQueue === 'shipping_rates' && <AdminShippingRates apiBaseUrl={apiBaseUrl} getToken={getAdminBearerToken || getBearerToken} />}
+                  {adminQueue === 'shipping_purchases' && <AdminShippingPurchases apiBaseUrl={apiBaseUrl} getToken={getAdminBearerToken || getBearerToken} />}
                   {adminQueue === 'access_requests' && <AdminAccessRequests apiBaseUrl={apiBaseUrl} getToken={getAdminBearerToken || getBearerToken} />}
                   {adminQueue === 'trial_invitations' && <TrialInvitations admin apiBaseUrl={apiBaseUrl} apiKey={clerkEnabled ? '' : apiKey} getToken={getAdminBearerToken || getBearerToken} />}
                   {adminQueue === 'users' && (

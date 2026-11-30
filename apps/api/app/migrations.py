@@ -178,6 +178,26 @@ def _access_requests(db):
     db.commit()
 
 
+def _shipping_label_purchases(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS shipping_label_purchases (
+        purchase_id TEXT PRIMARY KEY, offer_id TEXT NOT NULL, owner_subject TEXT NOT NULL,
+        rate_id TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE(offer_id,owner_subject))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS shipping_label_quotes (
+        rate_id TEXT PRIMARY KEY, offer_id TEXT NOT NULL, owner_subject TEXT NOT NULL,
+        snapshot_json TEXT NOT NULL, expires_at TEXT NOT NULL)""")
+    db.commit()
+
+
+def _shipping_rate_logs(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS shipping_rate_logs (
+        log_id TEXT PRIMARY KEY, offer_id TEXT NOT NULL, owner_subject TEXT NOT NULL,
+        listing_id TEXT, created_at TEXT NOT NULL, status TEXT NOT NULL,
+        selected_rate_id TEXT, selection_reason TEXT NOT NULL, response_json TEXT NOT NULL)""")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_shipping_rate_logs_created ON shipping_rate_logs(created_at)")
+
+
 MIGRATIONS = (
     ("0001_application_schema", _baseline),
     ("0002_analysis_listing_links", _analysis_history),
@@ -194,6 +214,8 @@ MIGRATIONS = (
     ("0013_trial_listing_allowances", _trial_listing_allowances),
     ("0014_profile_usernames", _profile_usernames),
     ("0015_access_requests", _access_requests),
+    ("0016_shipping_label_purchases", _shipping_label_purchases),
+    ("0017_shipping_rate_logs", _shipping_rate_logs),
 )
 
 

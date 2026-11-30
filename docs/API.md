@@ -419,3 +419,65 @@ provider (`auto` tries SES, then configured SMTP). Validation, honeypot and
 rate-limit failures do not notify. Delivery failures are logged without changing
 the successful saved request; this background notification has no automatic
 retry or durable outbox. End-to-end inbox delivery has not been verified live; production SES configuration is verified.
+
+
+### Explicit shipping-label purchase (November 29, 2026 — implemented locally, not deployed)
+
+Acceptance never buys postage. Each sender separately obtains a fresh quote through
+`POST /v1/offers/{offer_id}/shipping-quote`, which returns `confirmation` (sender and
+recipient address snapshots plus parcel assumptions) and `expires_at`. Quotes are
+scoped to the caller and trade, expire after 15 minutes, and are invalidated by
+address or parcel changes. Current parcel assumptions remain estimated weight and
+12 × 10 × 6 inches; users must confirm the actual package matches or contact support.
+The quote includes the existing Jouft flat-rate display policy when configured;
+this change does not introduce a new Stripe shipping charge or escrow mechanism.
+
+`POST /v1/offers/{offer_id}/shipping-labels` requires `confirmed: true` and a valid
+quoted `rate_id`. Missing confirmation defaults to false. The accepted trade and
+both receive addresses are required. Only the caller's outbound leg is purchased.
+Existing saved labels are reused. A durable unique `(offer_id, owner_subject)`
+purchase intent is committed before the Shippo POST, with `jouft:<purchase_id>`
+metadata. Concurrent operations serialize; uncertain outcomes remain blocked from
+another purchase, including after process crashes. Recovery reads the known
+transaction or searches up to 1,000 recent transactions for the exact metadata.
+A result not found in that bounded search still cannot trigger another POST.
+A later confirmed request can persist a reconciled label to its shipment.
+
+GET shipment/list/label reads never buy postage. The web's Refresh labels is read-only;
+web/native Get shipping label requires explicit address/package/service/price consent.
+Native availability requires a new mobile build. Declined/cancelled trade labels
+cannot be purchased. Cancellation requests eligible unused-label refunds for
+purchases recorded by this release; tracking must be UNKNOWN/PRE_TRANSIT and local
+shipment state must not indicate shipment/delivery. Refund intent is persisted
+before POST; uncertain refunds cannot automatically be reposted. Provider refusal,
+missing tracking state or failure requires admin review, and cancellation remains effective.
+Legacy purchases without this ledger retain download access but require manual
+provider refund/reconciliation. Refunded/requested-refund labels are blocked from
+reuse through label download/purchase endpoints. Carrier refund status is refreshed
+explicitly; there is no new background refund reconciler in this implementation.
+Existing shipment tracking/reminders remain unchanged; no new pre-label reminder
+scheduler is introduced.
+
+Clerk-admin-only endpoints and Admin → Shipping purchases expose the latest 200
+records and shipment/trade status:
+
+- `GET /v1/admin/shipping-purchases`
+- `POST /v1/admin/shipping-purchases/{purchase_id}/reconcile` (optional `transaction_id`; exact metadata ownership verified)
+- `POST /v1/admin/shipping-purchases/{purchase_id}/refund` (`confirmed: true`)
+- `POST /v1/admin/shipping-purchases/{purchase_id}/refund-status`
+
+Migration `0016_shipping_label_purchases` must run before deployment. Purchase and
+refund metadata retain actor/time audit information. Real postage was not purchased
+during development checks; staging provider acceptance remains required before release.
+
+### Standard shipping allowance — November 29, 2026 (implemented locally; not deployed)
+
+New quotes use a fixed USD 12.00 customer price per outbound leg, independent of the legacy flat-rate environment settings. Shippo receives a 16 × 12 × 8 inch parcel at 80 oz (5 lb), including packaging, so the label covers the full allowance rather than an item-weight estimate. Both origin and destination must be in the contiguous 48 US states or DC; AK, HI, territories, military addresses and international addresses are rejected before quoting or a new purchase. Existing purchased labels remain available for recovery/reprint. Packages exceeding any allowance require support; custom quoting is not implemented.
+
+`ShippingQuoteResponse` includes `confirmation.limitations`, nullable `estimated_arrival_date`, and `delivery_estimate`. A carrier `estimated_days` value produces a weekday-based date assuming handoff today (UTC date); this is not Shippo Estimate API, does not model holidays/cutoffs, and is explicitly conditional and not guaranteed. Missing carrier estimates display unavailable. Web and native purchase confirmations show the limits and estimate. Existing durable purchase/recovery behavior remains unchanged. Provider postage cost remains separate from the customer-facing price; the flat display price does not implement a separate payment capture or guarantee postage below USD 12. Carrier selection still prefers cheapest USPS, falling back to cheapest returned rate.
+
+### Shippo rate diagnostics — November 29, 2026 (local; not deployed)
+
+Migration `0017_shipping_rate_logs` adds durable quote-attempt history. The shipping quote route records the Shippo `/shipments/` response, selected rate ID, selection rule, trade/listing IDs, actor and timestamp. Response address objects and contact fields are omitted recursively; authorization headers and request payloads are never stored. HTTP error JSON and no-rate responses are recorded; connection failures have a status-only record. This is the rate response returned with shipment creation, not a separate GET `/rates/` call. Historic quotes cannot be backfilled.
+
+Admin-only `GET /v1/admin/shipping-rates?offer_id=...` returns the latest 100 attempts, optionally filtered by trade. Admin → Shippo rates shows all rates, carrier/service, provider price, transit days, highlighted selected rate, selection explanation and expandable response JSON. Selection describes the quote decision, not proof of label purchase. Customer price is independent from returned carrier postage. Database history currently has no automatic retention cleanup.

@@ -625,6 +625,8 @@ class OfferActionRequest(BaseModel):
 
 
 class ShippingQuoteResponse(BaseModel):
+    estimated_arrival_date: str | None = None
+    delivery_estimate: str | None = None
     offer_id: str
     actor_subject: str
     status: str
@@ -634,10 +636,12 @@ class ShippingQuoteResponse(BaseModel):
     currency: str | None = None
     rate_id: str | None = None
     debug: str | None = None
+    confirmation: dict | None = None
+    expires_at: str | None = None
 
 
 class ShippingLabelCreateRequest(BaseModel):
-    confirmed: bool = True
+    confirmed: bool = False
     rate_id: str | None = None
 
 

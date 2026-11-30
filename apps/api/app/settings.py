@@ -195,9 +195,9 @@ class Settings(BaseSettings):
     shippo_api_base_url: str = "https://api.goshippo.com"
     shippo_parcel_weight_oz: float = 32.0
     shippo_flat_rate_enabled: bool = True
-    shippo_flat_rate_amount: str = "6.49"
+    shippo_flat_rate_amount: str = "12.00"
     shippo_flat_rate_currency: str = "USD"
-    shippo_flat_rate_max_weight_oz: float = 32.0
+    shippo_flat_rate_max_weight_oz: float = 80.0
     shippo_default_contact_email: str | None = None
     shippo_default_contact_phone: str | None = None
     email_provider: str = "auto"  # auto|ses|smtp

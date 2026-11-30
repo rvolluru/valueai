@@ -717,13 +717,18 @@ Each case below has a matching row in the results CSV. P0 = core release gate; P
 
 **Steps:**
 
-1. For accepted staging trade select complete addresses
-2. Request quote
-3. Inspect amount
-4. Create label once
-5. Open label/tracking view.
+1. Accept a staging trade with complete addresses; verify neither member receives a purchased label from acceptance alone.
+2. Choose Get shipping label. Inspect both addresses, packed weight/dimensions, service and price; cancel once and verify no label purchase.
+3. Repeat and confirm Purchase label. Verify only the current sender's leg receives a label.
+4. Download/reprint and Refresh labels; verify the same shipment/transaction is reused without another purchase.
+5. Have the other member obtain their label independently.
+6. With controlled provider mocks, simulate a timeout and a database save failure. Retry; verify recovery or an actionable unresolved-purchase error, never another POST purchase.
+7. In Admin → Shipping purchases inspect unresolved and purchased records; verify non-admin access is denied.
+8. Cancel an unshipped test trade or request an unused-label refund in Admin. Verify refund request status persists and refreshes; do not interpret Pending as Refunded. Verify shipped labels cannot automatically be refunded.
 
-**Expected:** Quote and label belong to correct trade; status persists; failures are actionable.
+**Expected:** Quote and label belong to the correct sender/trade; refreshed/expired/address-changed quotes require renewed confirmation. Acceptance and reads never buy labels. Failures remain actionable without duplicate charges. Real carrier refund eligibility requires a separately authorized provider acceptance check.
+
+**Implementation status:** This revised flow is implemented locally November 29, 2026; deployment and native device acceptance remain pending.
 
 ### QA-048 — Payment method lifecycle
 
@@ -1112,3 +1117,7 @@ verify all rows, original/latest submission UTC timestamps, consent, multi-value
 sizes/brands, Unicode, commas/quotes, and formula-safe custom text. Non-admins
 must be denied. Verify admin email delivery in the deployed mail environment and
 that provider failure leaves the request saved and visible in Admin.
+
+Standard shipping policy regression (local implementation, deployment pending): verify USD 12 each way, maximum 5 lb including packing and 16 × 12 × 8 inch outside box dimensions appear before confirming label purchase on web and mobile. Confirm quotes use 80 oz and these dimensions. Verify AK, HI, PR, military and non-US origins AND destinations cannot quote or buy; DC and contiguous states work. Confirm arrival estimate says handoff today and not guaranteed; missing carrier estimate must show unavailable. Existing paid labels must remain reprintable without another purchase. Verify provider cost is stored separately from USD 12 customer price. Use mocked/test Shippo, not live postage purchases.
+
+Shippo rate diagnostics (local, deployment pending): request a shipping quote, open Admin → Shippo rates, and filter by trade ID. Verify every returned rate, provider amount and transit estimate against mocked Shippo data; the selected rate ID must be highlighted even when a cheaper non-USPS rate exists. Expand JSON and verify contact/address fields are omitted. Verify empty-rate and HTTP-error attempts are inspectable; non-admin requests must be denied. Existing quotes from before deployment have no history.

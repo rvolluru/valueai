@@ -118,9 +118,9 @@ Contact support for guidance before arranging a return or taking another action 
 
 ### Where do I find shipping information or a label?
 
-Open the accepted trade and review its shipment details. Use the label and tracking information provided when they are available, and check the destination before handing a parcel to the carrier.
+After both members accept, open the trade and choose Get shipping label when you are ready to ship. Standard shipping is $12 each way within the contiguous 48 US states and Washington, DC only. Your packed parcel must weigh no more than 5 lb including packaging and fit within 16 × 12 × 8 inches. Alaska, Hawaii, territories and military addresses are not supported. Review both addresses, limits, service, price and the conditional delivery estimate. Confirm only if your packed parcel is within the limits. Contact support for larger or heavier packages. Purchasing a label incurs postage immediately, even before you ship. Acceptance alone does not buy labels.
 
-If a label is missing or the address is wrong, contact support with the trade or shipment reference before sending the item. Avoid creating a second paid label just to retry.
+Download or reprint the saved label rather than purchasing another. If the purchase is unresolved, contact support with the trade reference; repeated requests must not create another charge. If the address or package details are wrong, contact support before purchasing. Unused-label refund requests require carrier approval; do not use a label after requesting its refund.
 
 For a delayed or missing shipment, include the tracking number, carrier, and the last tracking update in your support request. Keep your postage receipt and packaging photos.
 

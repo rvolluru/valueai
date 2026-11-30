@@ -1,3 +1,4 @@
+import { shippingConfirmationText } from '../../packages/app-client/src/shippingConfirmation.mjs';
 import BirthdayPicker from './src/components/BirthdayPicker';
 import { defaultUsername } from '../../packages/app-client/src/username.mjs';
 import TrialInvitation from './src/components/TrialInvitation';
@@ -2229,8 +2230,12 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     setShippingBusyByOffer((prev) => ({ ...prev, [offerId]: true }));
     setError('');
     try {
-      const quote = shippingQuoteByOffer[offerId] || await apiClient.fetchShippingQuote(offerId, await authContext());
+      const quote = await apiClient.fetchShippingQuote(offerId, await authContext());
       if (quote) setShippingQuoteByOffer((prev) => ({ ...prev, [offerId]: quote }));
+      const confirmed = await new Promise(resolve => Alert.alert('Get shipping label', shippingConfirmationText(quote),
+        [{ text: 'Cancel', style: 'cancel', onPress: () => resolve(false) }, { text: 'Purchase label', onPress: () => resolve(true) }],
+        { cancelable: true, onDismiss: () => resolve(false) }));
+      if (!confirmed) return [];
       const payload = await apiClient.createShippingLabels(offerId, quote?.rate_id || null, await authContext());
       const shipments = Array.isArray(payload?.shipments) ? payload.shipments : [];
       setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }));
@@ -5259,7 +5264,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                             onPress={() => createShippingLabelsForOffer(offerId)}
                             disabled={shippingBusy}
                           >
-                            <Text style={styles.primaryBtnText}>{shippingBusy ? 'Creating...' : 'Create Label'}</Text>
+                            <Text style={styles.primaryBtnText}>{shippingBusy ? 'Creating...' : 'Get shipping label'}</Text>
                           </TouchableOpacity>
                         </View>
                         {labels.length === 0 ? (
@@ -6134,7 +6139,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                           onPress={() => createShippingLabelsForOffer(offerId)}
                           disabled={shippingBusy}
                         >
-                          <Text style={styles.primaryBtnText}>{shippingBusy ? 'Creating...' : 'Create Label'}</Text>
+                          <Text style={styles.primaryBtnText}>{shippingBusy ? 'Creating...' : 'Get shipping label'}</Text>
                         </TouchableOpacity>
                       </View>
                       {labels.length === 0 ? (
