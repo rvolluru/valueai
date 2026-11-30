@@ -470,14 +470,16 @@ Migration `0016_shipping_label_purchases` must run before deployment. Purchase a
 refund metadata retain actor/time audit information. Real postage was not purchased
 during development checks; staging provider acceptance remains required before release.
 
-### Standard shipping allowance — November 29, 2026 (implemented locally; not deployed)
+### Standard shipping allowance — November 29, 2026 (production web/API verified; native build pending)
 
 New quotes use a fixed USD 12.00 customer price per outbound leg, independent of the legacy flat-rate environment settings. Shippo receives a 16 × 12 × 8 inch parcel at 80 oz (5 lb), including packaging, so the label covers the full allowance rather than an item-weight estimate. Both origin and destination must be in the contiguous 48 US states or DC; AK, HI, territories, military addresses and international addresses are rejected before quoting or a new purchase. Existing purchased labels remain available for recovery/reprint. Packages exceeding any allowance require support; custom quoting is not implemented.
 
 `ShippingQuoteResponse` includes `confirmation.limitations`, nullable `estimated_arrival_date`, and `delivery_estimate`. A carrier `estimated_days` value produces a weekday-based date assuming handoff today (UTC date); this is not Shippo Estimate API, does not model holidays/cutoffs, and is explicitly conditional and not guaranteed. Missing carrier estimates display unavailable. Web and native purchase confirmations show the limits and estimate. Existing durable purchase/recovery behavior remains unchanged. Provider postage cost remains separate from the customer-facing price; the flat display price does not implement a separate payment capture or guarantee postage below USD 12. Carrier selection still prefers cheapest USPS, falling back to cheapest returned rate.
 
-### Shippo rate diagnostics — November 29, 2026 (local; not deployed)
+### Shippo rate diagnostics — November 29, 2026 (production verified)
 
 Migration `0017_shipping_rate_logs` adds durable quote-attempt history. The shipping quote route records the Shippo `/shipments/` response, selected rate ID, selection rule, trade/listing IDs, actor and timestamp. Response address objects and contact fields are omitted recursively; authorization headers and request payloads are never stored. HTTP error JSON and no-rate responses are recorded; connection failures have a status-only record. This is the rate response returned with shipment creation, not a separate GET `/rates/` call. Historic quotes cannot be backfilled.
 
 Admin-only `GET /v1/admin/shipping-rates?offer_id=...` returns the latest 100 attempts, optionally filtered by trade. Admin → Shippo rates shows all rates, carrier/service, provider price, transit days, highlighted selected rate, selection explanation and expandable response JSON. Selection describes the quote decision, not proof of label purchase. Customer price is independent from returned carrier postage. Database history currently has no automatic retention cleanup.
+
+Production verification: shipping changes in `14e4ce4` deployed successfully through [workflow 46328280742](https://github.com/rvolluru/valueai/actions/runs/46328280742). Migrations 0016/0017 completed before rollout; API revision 205 and worker revision 73 are stable. Production web contains the new shipping admin UI; health returned HTTP 200 and unauthenticated admin shipping endpoints returned 401. Runtime environment values and secret references match the predeployment baseline. No live postage or refunds were purchased/requested during verification. Native source is committed but requires new mobile builds; separate customer shipping-payment capture remains unimplemented.
