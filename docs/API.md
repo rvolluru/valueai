@@ -421,7 +421,7 @@ the successful saved request; this background notification has no automatic
 retry or durable outbox. End-to-end inbox delivery has not been verified live; production SES configuration is verified.
 
 
-### Explicit shipping-label purchase (November 29, 2026 — implemented locally, not deployed)
+### Explicit shipping-label purchase (November 29, 2026 — production web/API verified; native build pending)
 
 Acceptance never buys postage. Each sender separately obtains a fresh quote through
 `POST /v1/offers/{offer_id}/shipping-quote`, which returns `confirmation` (sender and
