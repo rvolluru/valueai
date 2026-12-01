@@ -7,6 +7,7 @@ Device Farm guide and need separate triage if they recur.
 
 | ID | Report | Classification | Severity | Repair priority | Status | Owner | Deployment / retest |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| WEB-INBOX-2026-11-30 | [Inbox blank during shipment loading](bugs/WEB-INBOX-2026-11-30.md) | Application | High | P1 | Ready for final verification | Codex | Production hotfix f9443bf deployed; unit tests/build and live assets verified; authenticated browser retest pending |
 | DF-001 | [Android mannequin decision controls missing](bugs/ANDROID_MANNEQUIN_REVIEW_CONTROLS.md) | Application | High | P1 | Ready for final verification | Codex | Android build 4: include/exclude pass; second-account gallery check pending |
 | DF-002 | [Android post-publication refresh](bugs/DF-002_ANDROID_POST_PUBLISH_REFRESH.md) | Automation | Medium | P1 | Closed | Codex | Staging build 4: both publication retests pass |
 | DF-003 | [Staging transaction providers missing](bugs/DF-003_STAGING_TRANSACTION_CONFIGURATION.md) | Test data/configuration | High | P1 | Blocked | Unassigned | Runtime credentials missing; sandbox not established |
