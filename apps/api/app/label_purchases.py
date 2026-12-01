@@ -62,5 +62,7 @@ def reconcile_result(db, purchase_id, result):
     state = 'purchased' if result.get('status') == 'label_created' else 'uncertain'
     db.execute(f'UPDATE shipping_label_purchases SET status={db.param},result_json={db.param},updated_at={db.param} WHERE purchase_id={db.param}',
                (state, json.dumps(result), utc_now_iso(), purchase_id))
+    db.execute(f'UPDATE shipping_label_purchase_history SET status={db.param},result_json={db.param},updated_at={db.param} WHERE purchase_id={db.param}',
+               (state, json.dumps(result), utc_now_iso(), purchase_id))
     db.commit()
     return result

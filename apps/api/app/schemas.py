@@ -641,6 +641,7 @@ class ShippingQuoteResponse(BaseModel):
 
 
 class ShippingLabelCreateRequest(BaseModel):
+    refresh_purchase_id: str | None = None
     confirmed: bool = False
     rate_id: str | None = None
 

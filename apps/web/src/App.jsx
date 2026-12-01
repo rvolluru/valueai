@@ -1,4 +1,6 @@
+import { shippingLabelNotice } from '../../../packages/app-client/src/shippingLabelNotice.mjs'
 import { inboxShippingState } from '../../../packages/app-client/src/inboxShippingState.mjs'
+import { CONTIGUOUS_US_STATES, SHIPPING_REGION_NOTICE } from '../../../packages/app-client/src/shippingRegions.mjs'
 import AdminShippingRates from './components/AdminShippingRates'
 import AdminShippingPurchases from './components/AdminShippingPurchases'
 import { shippingConfirmationText } from '../../../packages/app-client/src/shippingConfirmation.mjs'
@@ -1578,11 +1580,11 @@ async function fetchShippingQuoteRemote({ apiBaseUrl, apiKey, bearerToken, offer
   return client.post(`/v1/offers/${offerId}/shipping-quote`, {}, authContext(bearerToken))
 }
 
-async function createShippingLabelsRemote({ apiBaseUrl, apiKey, bearerToken, offerId, rateId = null }) {
+async function createShippingLabelsRemote({ apiBaseUrl, apiKey, bearerToken, offerId, rateId = null, refreshPurchaseId = null }) {
   const { client, authContext } = createWebApiClient({ apiBaseUrl, apiKey })
   return client.post(
     `/v1/offers/${offerId}/shipping-labels`,
-    { confirmed: true, rate_id: rateId || null },
+    { confirmed: true, rate_id: rateId || null, refresh_purchase_id: refreshPurchaseId },
     authContext(bearerToken),
   )
 }
@@ -5955,19 +5957,24 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     return () => { cancelled = true }
   }, [activeTab, incomingOffers, shippingQuoteByOffer])
 
-  async function createShippingLabelsForOffer(offerId) {
+  async function createShippingLabelsForOffer(offerId, refreshPurchaseId = null) {
     const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
     const quote = await loadShippingQuoteForOffer(offerId)
-    if (!window.confirm(shippingConfirmationText(quote))) return []
+    if (!window.confirm((refreshPurchaseId ? "Replace this unused label with a new paid label? A refund will be requested for the old label but is not guaranteed.\n\n" : "") + shippingConfirmationText(quote))) return []
     const payload = await createShippingLabelsRemote({
       apiBaseUrl,
       apiKey: clerkEnabled ? '' : apiKey.trim(),
       bearerToken,
       offerId,
       rateId: quote?.rate_id || null,
+      refreshPurchaseId,
     })
     const shipments = Array.isArray(payload?.shipments) ? payload.shipments : []
     setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }))
+    if (shipments.some(s => s.label_url)) {
+      setSavedListingNotice(shippingLabelNotice(shipments))
+      setAppAlert({ title: 'Your shipping label is ready', message: shippingLabelNotice(shipments), primaryLabel: 'Got it' })
+    }
     return shipments
   }
 
@@ -7132,7 +7139,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                 </div>
 
                 <div className="profile-setup-field-group">
-                  <p className="eyebrow">Shipping Address</p>
+                  <p className="eyebrow">Shipping Address</p><p>{SHIPPING_REGION_NOTICE}</p>
                   <div className="field-grid two">
                     <label className="profile-setup-address-wide">
                       <span>Shipping Full Name</span>
@@ -7152,7 +7159,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     </label>
                     <label>
                       <span>State</span>
-                      <input value={primaryProfileAddress.state || ''} onChange={(e) => updatePrimaryShippingAddress({ state: e.target.value })} />
+                      <select value={primaryProfileAddress.state || ''} onChange={(e) => updatePrimaryShippingAddress({ state: e.target.value })}><option value="">Select state</option>{CONTIGUOUS_US_STATES.map(state => <option key={state} value={state}>{state}</option>)}</select>
                     </label>
                     <label>
                       <span>Postal Code</span>
@@ -7160,7 +7167,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     </label>
                     <label>
                       <span>Country</span>
-                      <input value={primaryProfileAddress.country || ''} onChange={(e) => updatePrimaryShippingAddress({ country: e.target.value })} />
+                      <select value={primaryProfileAddress.country || 'US'} onChange={(e) => updatePrimaryShippingAddress({ country: e.target.value })}>{primaryProfileAddress.country && primaryProfileAddress.country !== 'US' && <option value={primaryProfileAddress.country} disabled>Unsupported country — select United States</option>}<option value="US">United States</option></select>
                     </label>
                   </div>
                 </div>
@@ -7955,7 +7962,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                   )}
                   {profileSection === 'shipping' && (
                     <div style={{ marginTop: 4 }}>
-                      <div className="shipping-address-head">
+                      <p>{SHIPPING_REGION_NOTICE}</p><div className="shipping-address-head">
                         <p className="eyebrow" style={{ marginBottom: 8 }}>Shipping Addresses</p>
                         <div className="button-row" style={{ marginTop: 0 }}>
                           <button className="ghost small" type="button" onClick={addShippingAddress}>Add Address</button>
@@ -8033,7 +8040,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         </label>
                         <label>
                           <span>State</span>
-                          <input value={activeShippingAddress?.state || ''} onChange={(e) => updateActiveShippingAddress({ state: e.target.value })} />
+                          <select value={activeShippingAddress?.state || ''} onChange={(e) => updateActiveShippingAddress({ state: e.target.value })}><option value="">Select state</option>{CONTIGUOUS_US_STATES.map(state => <option key={state} value={state}>{state}</option>)}</select>
                         </label>
                         <label>
                           <span>Postal Code</span>
@@ -8041,7 +8048,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         </label>
                         <label>
                           <span>Country</span>
-                          <input value={activeShippingAddress?.country || ''} onChange={(e) => updateActiveShippingAddress({ country: e.target.value })} />
+                          <select value={activeShippingAddress?.country || 'US'} onChange={(e) => updateActiveShippingAddress({ country: e.target.value })}>{activeShippingAddress?.country && activeShippingAddress?.country !== 'US' && <option value={activeShippingAddress?.country} disabled>Unsupported country — select United States</option>}<option value="US">United States</option></select>
                         </label>
                       </div>
                     </div>
@@ -8681,6 +8688,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                         <strong>{s.carrier} • {s.service_level}</strong>
                                         <div className="tiny-note">Tracking: {s.tracking_number || 'pending'}</div>
                                         <div className="tiny-note">Status: {shipmentTrackingLabel(s)}</div>
+                                        {s.ship_by && <div className="tiny-note">Please ship within 5 business days of purchase (by {s.ship_by}).</div>}
+                                        {s.label_refresh_available && s.from_subject === actorSubject && <button type="button" className="ghost small" onClick={async () => { try { await createShippingLabelsForOffer(offer.offer_id, s.label_purchase_id) } catch (err) { setSavedListingNotice(err.message || 'Label refresh failed') } }}>Refresh label (30+ days old)</button>}
+
                                         {s.tracking_status_details ? <div className="tiny-note">{s.tracking_status_details}</div> : null}
                                         {s.tracking_eta ? <div className="tiny-note">Estimated delivery: {s.tracking_eta}</div> : null}
                                         <div className="tiny-note">From: {s.from_name || 'n/a'} • {s.from_city || ''} {s.from_state || ''}</div>
@@ -8711,51 +8721,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                     }
                                   }}
                                 >
-                                  {!hasLoadedShipments ? 'Loading shipping labels…' : hasShippingLabel ? 'Refresh labels' : 'Get shipping label'}
+                                  {!hasLoadedShipments ? 'Loading shipping labels…' : hasShippingLabel ? 'Reload label status' : 'Get shipping label'}
                                 </button>
                               </div>
                             </div>
                           )}
-                          <div className="button-row inbox-editorial-actions">
-                            <button
-                              className="ghost small"
-                              type="button"
-                              onClick={async () => {
-                                const issue = window.prompt('Describe the trade or shipping issue. Include what happened and when.')
-                                if (!issue || issue.trim().length < 10) return
-                                const normalized = issue.toLowerCase()
-                                const caseType = normalized.includes('counterfeit') || normalized.includes('fake')
-                                  ? 'counterfeit'
-                                  : normalized.includes('damage')
-                                    ? 'damaged'
-                                    : normalized.includes('not received') || normalized.includes('missing')
-                                      ? 'not_received'
-                                      : normalized.includes('description')
-                                        ? 'not_as_described'
-                                        : normalized.includes('return')
-                                          ? 'return'
-                                          : normalized.includes('ship') || normalized.includes('tracking')
-                                            ? 'shipping'
-                                            : 'other'
-                                try {
-                                  const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-                                  const created = await createTradeCaseRemote({
-                                    apiBaseUrl,
-                                    apiKey: clerkEnabled ? '' : apiKey.trim(),
-                                    bearerToken,
-                                    offerId: offer.offer_id,
-                                    caseType,
-                                    description: issue.trim(),
-                                  })
-                                  setAppAlert({ title: 'Issue Reported', message: `Case ${created.case_id} was submitted for review.`, primaryLabel: 'Close' })
-                                } catch (err) {
-                                  setSavedListingNotice(err.message || 'The issue could not be submitted.')
-                                }
-                              }}
-                            >
-                              Report Trade Issue
-                            </button>
-                          </div>
                         </div>
                       </div>
                     </article>

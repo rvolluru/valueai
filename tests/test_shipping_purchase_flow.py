@@ -133,3 +133,50 @@ def test_shippo_receives_full_allowance_and_preserves_carrier_estimate(monkeypat
     assert sent[0]['parcels'][0]=={'length':'16','width':'12','height':'8','distance_unit':'in','weight':'80.0','mass_unit':'oz'}
     assert quote['amount']=='13.25' and quote['estimated_arrival_date']
     assert main._apply_shippo_flat_rate_quote(settings=Settings(),quote=quote)['amount']=='12.00'
+
+
+def test_expired_label_replacement_is_durable_and_retry_does_not_buy_twice(flow,monkeypatch):
+    import json
+    from datetime import datetime,timedelta,timezone
+    from app.label_purchases import reconcile_result
+    from app.shipping_admin import get_purchase
+    m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{})
+    q=m.get_shipping_quote('trade',p,d,s)
+    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    purchase_id=d.fetchone('SELECT purchase_id FROM shipping_label_purchases')[0]
+    old=get_purchase(d,purchase_id)['result'];old['purchased_at']=(datetime.now(timezone.utc)-timedelta(days=31)).isoformat()
+    reconcile_result(d,purchase_id,old)
+    def refund(db,settings,pid,actor):
+        result=get_purchase(db,pid)['result'];result['refund']={'status':'PENDING'};reconcile_result(db,pid,result);return result
+    monkeypatch.setattr('app.shipping_admin.refund_purchase',refund)
+    payload=ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id,refresh_purchase_id=purchase_id)
+    m.create_shipping_labels('trade',payload,p,d,s)
+    m.create_shipping_labels('trade',payload,p,d,s)
+    assert len(calls)==2
+    assert d.fetchone('SELECT count(*) FROM shipping_label_purchase_history')[0]==1
+    assert d.fetchone('SELECT count(*) FROM shipping_label_purchases')[0]==1
+    assert get_purchase(d,purchase_id)['result']['refund']['status']=='PENDING'
+
+
+def test_young_label_cannot_be_replaced(flow,monkeypatch):
+    m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{})
+    q=m.get_shipping_quote('trade',p,d,s)
+    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    purchase_id=d.fetchone('SELECT purchase_id FROM shipping_label_purchases')[0]
+    with pytest.raises(HTTPException) as e:
+        m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id,refresh_purchase_id=purchase_id),p,d,s)
+    assert e.value.status_code==409 and len(calls)==1
+
+
+def test_refund_uncertain_blocks_replacement_and_retains_original_purchase(flow,monkeypatch):
+    from datetime import datetime,timedelta,timezone
+    from app.label_purchases import reconcile_result
+    from app.shipping_admin import get_purchase
+    m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{});q=m.get_shipping_quote('trade',p,d,s)
+    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    pid=d.fetchone('SELECT purchase_id FROM shipping_label_purchases')[0]
+    old=get_purchase(d,pid)['result'];old['purchased_at']=(datetime.now(timezone.utc)-timedelta(days=31)).isoformat();reconcile_result(d,pid,old)
+    monkeypatch.setattr('app.shipping_admin.refund_purchase',lambda *a:{'refund':{'status':'uncertain'}})
+    with pytest.raises(HTTPException):m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id,refresh_purchase_id=pid),p,d,s)
+    assert len(calls)==1 and d.fetchone('SELECT purchase_id FROM shipping_label_purchases')[0]==pid
+    assert d.fetchone('SELECT count(*) FROM shipping_label_purchase_history')[0]==0

@@ -18,6 +18,9 @@ def get_purchase(db, purchase_id):
     row = db.fetchone(f'SELECT purchase_id,offer_id,owner_subject,rate_id,status,result_json,created_at,updated_at FROM shipping_label_purchases WHERE purchase_id={db.param}', (purchase_id,))
     db.commit()
     if not row:
+        row = db.fetchone(f'SELECT purchase_id,offer_id,owner_subject,rate_id,status,result_json,created_at,updated_at FROM shipping_label_purchase_history WHERE purchase_id={db.param}', (purchase_id,))
+        db.commit()
+    if not row:
         raise HTTPException(404, 'Shipping purchase not found')
     keys = ['purchase_id','offer_id','owner_subject','rate_id','status','result','created_at','updated_at']
     result = dict(zip(keys,row));result['result'] = json.loads(result['result'])
@@ -78,7 +81,7 @@ def router_for(get_db, get_settings, require_admin):
 
     @router.get('/v1/admin/shipping-purchases')
     def listing(principal=Depends(require_admin), db=Depends(get_db)):
-        rows=db.fetchall('SELECT purchase_id FROM shipping_label_purchases ORDER BY updated_at DESC LIMIT 200');db.commit()
+        rows=db.fetchall('SELECT purchase_id FROM (SELECT purchase_id,updated_at FROM shipping_label_purchases UNION ALL SELECT purchase_id,updated_at FROM shipping_label_purchase_history) purchases ORDER BY updated_at DESC LIMIT 200');db.commit()
         items=[]
         for row in rows:
             p=get_purchase(db,row[0]);p['shipments']=db.list_shipments_for_offer(p['offer_id']);p['offer_status']=(db.get_trade_offer_by_id(p['offer_id']) or {}).get('status');items.append(p)

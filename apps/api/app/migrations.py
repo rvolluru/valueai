@@ -198,6 +198,13 @@ def _shipping_rate_logs(db):
     db.execute("CREATE INDEX IF NOT EXISTS idx_shipping_rate_logs_created ON shipping_rate_logs(created_at)")
 
 
+def _shipping_label_history(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS shipping_label_purchase_history (
+        purchase_id TEXT PRIMARY KEY, offer_id TEXT NOT NULL, owner_subject TEXT NOT NULL,
+        rate_id TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+
+
 MIGRATIONS = (
     ("0001_application_schema", _baseline),
     ("0002_analysis_listing_links", _analysis_history),
@@ -216,6 +223,7 @@ MIGRATIONS = (
     ("0015_access_requests", _access_requests),
     ("0016_shipping_label_purchases", _shipping_label_purchases),
     ("0017_shipping_rate_logs", _shipping_rate_logs),
+    ("0018_shipping_label_history", _shipping_label_history),
 )
 
 

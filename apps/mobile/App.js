@@ -1,3 +1,5 @@
+import { shippingLabelNotice } from '../../packages/app-client/src/shippingLabelNotice.mjs';
+import { SHIPPING_REGION_NOTICE } from '../../packages/app-client/src/shippingRegions.mjs';
 import { shippingConfirmationText } from '../../packages/app-client/src/shippingConfirmation.mjs';
 import BirthdayPicker from './src/components/BirthdayPicker';
 import { defaultUsername } from '../../packages/app-client/src/username.mjs';
@@ -2225,21 +2227,22 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     }
   }
 
-  async function createShippingLabelsForOffer(offerId) {
+  async function createShippingLabelsForOffer(offerId, refreshPurchaseId = null) {
     if (!offerId) return [];
     setShippingBusyByOffer((prev) => ({ ...prev, [offerId]: true }));
     setError('');
     try {
       const quote = await apiClient.fetchShippingQuote(offerId, await authContext());
       if (quote) setShippingQuoteByOffer((prev) => ({ ...prev, [offerId]: quote }));
-      const confirmed = await new Promise(resolve => Alert.alert('Get shipping label', shippingConfirmationText(quote),
+      const confirmed = await new Promise(resolve => Alert.alert(refreshPurchaseId ? 'Refresh shipping label' : 'Get shipping label', (refreshPurchaseId ? 'A new paid label will be purchased. A refund will be requested for the old label but is not guaranteed.\n\n' : '') + shippingConfirmationText(quote),
         [{ text: 'Cancel', style: 'cancel', onPress: () => resolve(false) }, { text: 'Purchase label', onPress: () => resolve(true) }],
         { cancelable: true, onDismiss: () => resolve(false) }));
       if (!confirmed) return [];
-      const payload = await apiClient.createShippingLabels(offerId, quote?.rate_id || null, await authContext());
+      const payload = await apiClient.post(`/v1/offers/${offerId}/shipping-labels`, {confirmed: true, rate_id: quote?.rate_id || null, refresh_purchase_id: refreshPurchaseId}, await authContext());
       const shipments = Array.isArray(payload?.shipments) ? payload.shipments : [];
       setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }));
-      setNotice('Shipping label created.');
+      setNotice(shippingLabelNotice(shipments));
+      setAppAlert({ title: 'Your shipping label is ready', message: shippingLabelNotice(shipments), primaryLabel: 'Got it' });
       return shipments;
     } catch (e) {
       setError(e.message || 'Failed to create shipping label.');
@@ -5275,6 +5278,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                               <Text style={styles.shipmentTitle}>{shipment.carrier} • {shipment.service_level}</Text>
                               <Text style={styles.shipmentMeta}>Tracking: {shipment.tracking_number || 'pending'}</Text>
                               <Text style={styles.shipmentMeta}>Status: {shipmentTrackingLabel(shipment)}</Text>
+                            {shipment.ship_by ? <Text style={styles.shipmentMeta}>Ship within 5 business days of purchase (by {shipment.ship_by}).</Text> : null}
+                            {shipment.label_refresh_available ? <TouchableOpacity style={styles.secondaryBtnCompact} disabled={shippingBusy} onPress={() => createShippingLabelsForOffer(offerId, shipment.label_purchase_id)}><Text style={styles.secondaryBtnText}>Refresh label (30+ days old)</Text></TouchableOpacity> : null}
+
                               {shipment.tracking_status_details ? (
                                 <Text style={styles.shipmentMeta}>{shipment.tracking_status_details}</Text>
                               ) : null}
@@ -5632,6 +5638,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 <Text style={styles.secondaryBtnText}>Add Address</Text>
               </TouchableOpacity>
             </View>
+            <Text style={styles.helperText}>{SHIPPING_REGION_NOTICE}</Text>
             {profileShippingAddresses.length === 0 ? (
               <Text style={styles.helperText}>No shipping addresses yet. Add one.</Text>
             ) : (
@@ -5709,7 +5716,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                     </View>
                     <View style={{ width: 120 }}>
                       <Text style={styles.label}>Country</Text>
-                      <TextInput value={entry.country} onChangeText={(value) => updateProfileShippingAddress(entry.id, 'country', value)} style={styles.input} autoCapitalize="characters" />
+                      <TextInput value={entry.country} onChangeText={(value) => updateProfileShippingAddress(entry.id, 'country', value)} style={styles.input} autoCapitalize="characters" accessibilityLabel="Country (US only)" />
                     </View>
                   </View>
                   </> : (
@@ -6118,7 +6125,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                       <View style={styles.labelBlockHeader}>
                         <Text style={styles.offerLaneLabel}>Shipping Labels</Text>
                         <TouchableOpacity style={styles.secondaryBtnCompact} onPress={() => loadShippingLabelsForOffer(offerId)}>
-                          <Text style={styles.secondaryBtnText}>Refresh</Text>
+                          <Text style={styles.secondaryBtnText}>Reload status</Text>
                         </TouchableOpacity>
                       </View>
                       {quote ? (
@@ -6150,6 +6157,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                             <Text style={styles.shipmentTitle}>{shipment.carrier} • {shipment.service_level}</Text>
                             <Text style={styles.shipmentMeta}>Tracking: {shipment.tracking_number || 'pending'}</Text>
                             <Text style={styles.shipmentMeta}>Status: {shipmentTrackingLabel(shipment)}</Text>
+                            {shipment.ship_by ? <Text style={styles.shipmentMeta}>Ship within 5 business days of purchase (by {shipment.ship_by}).</Text> : null}
+                            {shipment.label_refresh_available ? <TouchableOpacity style={styles.secondaryBtnCompact} disabled={shippingBusy} onPress={() => createShippingLabelsForOffer(offerId, shipment.label_purchase_id)}><Text style={styles.secondaryBtnText}>Refresh label (30+ days old)</Text></TouchableOpacity> : null}
+
                             {shipment.tracking_status_details ? (
                               <Text style={styles.shipmentMeta}>{shipment.tracking_status_details}</Text>
                             ) : null}

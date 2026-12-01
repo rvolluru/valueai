@@ -2996,6 +2996,14 @@ def put_profile_quiz(
                 "country": payload.shipping_country,
                 "is_default": True,
             }]
+    for address in shipping_addresses_payload:
+        # Blank optional address slots are allowed, but a real address needs an eligible state.
+        meaningful = any(str(address.get(k) or '').strip() for k in ('address_line1', 'address_line2', 'city', 'state', 'postal_code'))
+        country = str(address.get('country') or 'US').strip().upper()
+        if meaningful or country != 'US':
+            _require_standard_shipping_region(address)
+            address['state'] = str(address.get('state') or '').strip().upper()
+            address['country'] = 'US'
     primary_shipping = shipping_addresses_payload[0] if shipping_addresses_payload else {}
     saved = db.upsert_user_profile_quiz(
         owner_subject=principal.subject,
@@ -7198,6 +7206,8 @@ def _estimated_shipping_weight_oz_from_listing(listing: dict | None, settings: S
 
 def _hydrate_shipment_party_fields(db: Database, shipment: dict) -> dict:
     hydrated = dict(shipment)
+    from .shipping_lifecycle import shipment_lifecycle
+    hydrated.update(shipment_lifecycle(db, shipment))
     from_snapshot = _subject_shipping_snapshot(db, str(shipment.get("from_subject") or ""))
     to_snapshot = _subject_shipping_snapshot(db, str(shipment.get("to_subject") or ""))
     mapping = (
@@ -7996,7 +8006,7 @@ def _send_label_email_if_configured(
                         "Body": {
                             "Text": {
                                 "Data": (
-                                    "Your shipping label is ready.\n\n"
+                                    "Your shipping label is ready. Please ship your item within 5 business days (Monday–Friday).\n\n"
                                     f"Offer: {offer_id}\n"
                                     f"Label URL: {label_url}\n"
                                 ),
@@ -8018,7 +8028,7 @@ def _send_label_email_if_configured(
         msg["Subject"] = f"Your ValueAI shipping label for offer {offer_id}"
         msg["From"] = from_email
         msg["To"] = recipient
-        msg.set_content(f"Your shipping label is ready.\n\nOffer: {offer_id}\nLabel URL: {label_url}\n")
+        msg.set_content(f"Your shipping label is ready. Please ship your item within 5 business days (Monday–Friday).\n\nOffer: {offer_id}\nLabel URL: {label_url}\n")
         try:
             with smtplib.SMTP(host, int(settings.smtp_port), timeout=20) as smtp:
                 if settings.smtp_use_tls:
@@ -8652,7 +8662,7 @@ def _create_or_refresh_trade_shipment_for_subject(
     quoted = require_quote(db, offer_id=offer_id, subject=subject, rate_id=rate_id, snapshot=snapshot) if not purchase else {}
     def buy(metadata):
         result = _shippo_buy_label_from_rate(settings=settings, rate_id=str(rate_id or ''), metadata=metadata)
-        return {**result, 'amount': quoted.get('provider_amount'), 'currency': quoted.get('provider_currency')}
+        return {**result, 'purchased_at': datetime.now(timezone.utc).isoformat(), 'amount': quoted.get('provider_amount'), 'currency': quoted.get('provider_currency')}
     from .shippo_purchase_recovery import recover
     label_result = purchase_once(db, offer_id=offer_id, subject=subject, rate_id=str(rate_id or ''), buy=buy,
         reconcile=lambda metadata, previous: recover(settings, metadata, previous))
@@ -8818,6 +8828,14 @@ def create_shipping_labels(
         offer = db.get_trade_offer_by_id(offer_id)
         if not offer or str(offer.get('status') or '').lower() != 'accepted':
             raise HTTPException(409, 'Trade is no longer accepted')
+        if payload.refresh_purchase_id:
+            from .label_purchases import require_quote
+            from .shipping_lifecycle import prepare_replacement
+            sender = _subject_shipping_snapshot(db, from_subject, settings)
+            receiver = _receive_address_snapshot_from_offer(offer=offer, subject=to_subject, db=db, settings=settings)
+            require_quote(db, offer_id=offer_id, subject=principal.subject, rate_id=payload.rate_id,
+                          snapshot=_shipping_confirmation_snapshot(sender, receiver, 80))
+            prepare_replacement(db, settings, offer_id, principal.subject, payload.refresh_purchase_id)
         created_or_updated = _create_or_refresh_trade_shipment_for_subject(
             db=db,
             offer=offer,
