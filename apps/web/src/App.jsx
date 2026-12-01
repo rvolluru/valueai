@@ -1,3 +1,4 @@
+import { inboxShippingState } from '../../../packages/app-client/src/inboxShippingState.mjs'
 import AdminShippingRates from './components/AdminShippingRates'
 import AdminShippingPurchases from './components/AdminShippingPurchases'
 import { shippingConfirmationText } from '../../../packages/app-client/src/shippingConfirmation.mjs'
@@ -8588,8 +8589,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     const actorAccepted = isSender ? Boolean(offer.accepted_by_from) : Boolean(offer.accepted_by_to)
                     const bothAccepted = Boolean(offer.accepted_by_from) && Boolean(offer.accepted_by_to)
                     const canReceiverAccept = !isSender
-                    const offerShipments = shippingLabelsByOffer[offer.offer_id]
-                    const hasLoadedShipments = Array.isArray(offerShipments)
+                    const { items: offerShipments, loaded: hasLoadedShipments, hasLabel: hasShippingLabel } = inboxShippingState(shippingLabelsByOffer[offer.offer_id])
                     const hasShipments = hasLoadedShipments && offerShipments.length > 0
                     const selectableAddresses = completeProfileShippingAddresses
                     const selectedAddressId = offerReceiveAddressById[offer.offer_id] || (selectableAddresses.length === 1 ? selectableAddresses[0].id : '')
@@ -8698,9 +8698,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                 <button
                                   className="ghost small"
                                   type="button"
+                                  disabled={!hasLoadedShipments}
                                   onClick={async () => {
                                     try {
-                                      if (offerShipments.some(s => s.label_url)) {
+                                      if (hasShippingLabel) {
                                         const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
                                         const response = await fetchShippingLabelsRemote({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim(), bearerToken, offerId: offer.offer_id })
                                         setShippingLabelsByOffer(prev => ({ ...prev, [offer.offer_id]: response.shipments || [] }))
@@ -8710,7 +8711,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                     }
                                   }}
                                 >
-                                  {offerShipments.some(s => s.label_url) ? 'Refresh labels' : 'Get shipping label'}
+                                  {!hasLoadedShipments ? 'Loading shipping labels…' : hasShippingLabel ? 'Refresh labels' : 'Get shipping label'}
                                 </button>
                               </div>
                             </div>
