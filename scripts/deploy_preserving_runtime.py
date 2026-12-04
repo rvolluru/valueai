@@ -27,7 +27,8 @@ def prepare(definition, image, worker):
     container = candidate['containerDefinitions'][0]
     container['image'] = image
     env = {x['name']: x['value'] for x in container.get('environment', [])}
-    env.update(SHIPPING_REMINDER_ENABLED='true' if worker else 'false', SHIPPING_REMINDER_AUTO_TRACK='true')
+    env.update(SHIPPING_REMINDER_ENABLED='true' if worker else 'false', SHIPPING_REMINDER_AUTO_TRACK='true',
+               SHIPPING_REMINDER_POLL_SECONDS='900')
     container['environment'] = [{'name': k, 'value': v} for k, v in env.items()]
     return candidate
 

@@ -232,7 +232,7 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
     shipping_reminder_enabled: bool = True
     shipping_reminder_interval_hours: int = 24
-    shipping_reminder_poll_seconds: int = 3600
+    shipping_reminder_poll_seconds: int = 900
     shipping_reminder_auto_track: bool = True
 
 

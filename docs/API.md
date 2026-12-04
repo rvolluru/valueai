@@ -565,7 +565,10 @@ indicates a bounded scan, and suppresses definitive no-value-match wording.
 
 The analysis worker runs the shipping poll with `SHIPPING_REMINDER_ENABLED=true`
 and `SHIPPING_REMINDER_AUTO_TRACK=true`; the API loop stays disabled when workers
-are deployed to avoid a second polling owner. The default interval is 3,600 seconds.
+are deployed to avoid a second polling owner. The polling interval is 900 seconds (15 minutes), explicitly configured on the
+staging and production workers. The code default and deployment configuration
+use the same interval. Polling shares the worker loop with analysis jobs, so a
+running analysis or a long tracking pass can delay the next pass.
 The candidate query includes labelled shipments in transit (`shipped`) and excludes
 only `delivered` and `cancelled`. After refreshing, drop-off reminders are skipped
 for shipped, out-for-delivery, delivered, returned, exception and cancelled shipments.

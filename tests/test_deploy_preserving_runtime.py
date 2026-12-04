@@ -20,5 +20,5 @@ def test_rollout_preserves_credentials_commands_and_unrelated_runtime():
         assert new['command'] == old['command']
         env = {x['name']: x['value'] for x in new['environment']}
         assert env == {'APP_ENV': 'staging', 'SHIPPING_REMINDER_ENABLED': str(worker).lower(),
-                       'SHIPPING_REMINDER_AUTO_TRACK': 'true', 'SHIPPING_REMINDER_POLL_SECONDS': '3600'}
+                       'SHIPPING_REMINDER_AUTO_TRACK': 'true', 'SHIPPING_REMINDER_POLL_SECONDS': '900'}
         assert new['image'] == 'new' and old['image'] == 'old'
