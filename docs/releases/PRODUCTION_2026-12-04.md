@@ -71,3 +71,19 @@ format/validation and the final Git whitespace check passed.
 
 Evidence: `docs/qa/evidence/shipping/final-rollout-2026-12-04.json` and
 `docs/qa/evidence/shipping/ses-verification-2026-12-04.json`.
+
+## Follow-up: 15-minute tracking interval
+
+Source `e4475d1` changes the code default, Terraform environment and runtime-preserving
+deployment helper to 900 seconds. Eleven targeted tracking/deployment tests passed;
+Terraform format/validation and Git whitespace checks passed.
+
+The worker-only environment rollout is verified and stable: staging worker 18 and
+production worker 77 explicitly set `SHIPPING_REMINDER_POLL_SECONDS=900`. Application images,
+API task definitions, credential references and reminder interval (24 hours) are
+retained. This is an environment-only rollout; the source default takes effect in
+future image builds, while the explicit task value controls existing images.
+
+Live worker definitions were checked for the 900-second interval; startup background
+passes recorded successful SES reminder sends (17 staging, 23 production). Health
+checks returned 200 in both environments after rollout.

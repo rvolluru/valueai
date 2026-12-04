@@ -1,0 +1,18 @@
+{
+  "valueai-staging": {
+    "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:17",
+    "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:18",
+    "poll_seconds": 900,
+    "previous_poll_seconds": "default 3600",
+    "image_unchanged": true,
+    "credentials_preserved": true
+  },
+  "valueai-mvp": {
+    "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:76",
+    "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:77",
+    "poll_seconds": 900,
+    "previous_poll_seconds": "default 3600",
+    "image_unchanged": true,
+    "credentials_preserved": true
+  }
+}
