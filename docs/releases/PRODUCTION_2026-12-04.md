@@ -71,5 +71,3 @@ format/validation and the final Git whitespace check passed.
 
 Evidence: `docs/qa/evidence/shipping/final-rollout-2026-12-04.json` and
 `docs/qa/evidence/shipping/ses-verification-2026-12-04.json`.
-
-
