@@ -1,0 +1,32 @@
+{
+  "environment": "staging",
+  "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261204-tracking",
+  "previous": {
+    "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:25",
+    "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:16"
+  },
+  "deployed": {
+    "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:26",
+    "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:17"
+  },
+  "image_digests": [
+    "sha256:b1e9984d5322140742106e5fba8de5885471498ed1ac1a36752ce0de666b1ce6"
+  ],
+  "health": 200,
+  "authenticated_routes_require_login": true,
+  "background_tracking_owner": "analysis-worker",
+  "auto_track": true,
+  "runtime_credentials_preserved": true,
+  "services": [
+    {
+      "name": "valueai-staging-api",
+      "running": 1,
+      "desired": 1
+    },
+    {
+      "name": "valueai-staging-analysis-worker",
+      "running": 1,
+      "desired": 1
+    }
+  ]
+}

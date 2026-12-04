@@ -561,7 +561,7 @@ Reads are limited to 5,000 own and active marketplace listings; `complete:false`
 indicates a bounded scan, and suppresses definitive no-value-match wording.
 
 
-### Background shipment tracking — December 4, 2026 (implemented; deployment pending)
+### Background shipment tracking — December 4, 2026 (deployed and verified in staging and production)
 
 The analysis worker runs the shipping poll with `SHIPPING_REMINDER_ENABLED=true`
 and `SHIPPING_REMINDER_AUTO_TRACK=true`; the API loop stays disabled when workers
@@ -576,3 +576,7 @@ The shared SES template `jouft-shipping-tracking-update-v1` in us-east-1 is depl
 and render-validated; its source is `infra/ses/jouft-shipping-tracking-update-v1.json`.
 The drop-off reminder template `jouft-shipping-reminder-v1` is also created and
 render-validated in the same SES region; it uses the existing reminder payload.
+
+SES task roles now authorize the verified Jouft sender identity and the seven named
+application templates; Terraform records the same policy. Simulator tracking-email
+sends were accepted from both deployed environment task roles.
