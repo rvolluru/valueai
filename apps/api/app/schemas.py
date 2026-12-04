@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Literal, TypeAlias
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from .listing_subcategories import ALL_SUBCATEGORIES, validate_subcategory
 
 
 ConditionGrade: TypeAlias = Literal["NewWithTags", "New", "LikeNew"]
@@ -481,13 +482,24 @@ class ListedImage(BaseModel):
     is_hero: bool = False
 
 
+class ListingSizeDetails(BaseModel):
+    tag_size: str = Field(min_length=1, max_length=24)
+    system: Literal["US", "IT", "EU", "FR", "UK", "ALPHA", "JEANS", "CM", "UNSPECIFIED"]
+    chart_id: str | None = None
+    equivalents: dict[str, list[str]] = Field(default_factory=dict)
+    source_url: str | None = None
+    verified_on: str | None = None
+
+
 class ListingCreateRequest(BaseModel):
     title: str
     mode: Literal["trade"] = "trade"
     category: Literal["clothes", "shoes", "handbag", "accessories"]
+    subcategory: str | None = Field(default=None, json_schema_extra={"enum": [None, *ALL_SUBCATEGORIES]})
     brand: str
     condition: ConditionGrade
     size: str | None = None
+    size_details: ListingSizeDetails | None = None
     estimated_value: float = Field(ge=0)
     city: str = "Your area"
     image: str | None = None
@@ -501,6 +513,18 @@ class ListingCreateRequest(BaseModel):
     status: Literal["Analyzing", "Review", "AnalysisFailed", "Active", "Traded"] = "Review"
     mannequin_choice: Literal["include", "exclude"] | None = None
     mannequin_feedback: str = Field(default="", max_length=2000)
+
+    @model_validator(mode="after")
+    def category_subcategory_agree(self):
+        normalized = validate_subcategory(self.category, self.subcategory)
+        if normalized != self.subcategory:
+            self.subcategory = normalized
+        if self.size_details is not None:
+            from .listing_sizes import resolve_size_details
+            self.size, details = resolve_size_details(brand=self.brand, category=self.category,
+                subcategory=self.subcategory, title=self.title, details=self.size_details.model_dump())
+            self.size_details = ListingSizeDetails(**details)
+        return self
 
 
 class ListingResponse(ListingCreateRequest):

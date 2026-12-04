@@ -390,7 +390,24 @@ def _listing_matches_viewer_size_preferences(
     allowed = viewer_size_prefs.get(category) or set()
     if not allowed:
         return False
-    return listing_size in allowed
+    aliases = {listing_size}
+    details = listing.get('size_details')
+    if isinstance(details, dict) and details.get('system') == 'UNSPECIFIED':
+        return False
+    if isinstance(details, dict) and details.get('chart_id'):
+        from .listing_sizes import resolve_size_details
+        try:
+            _, verified = resolve_size_details(brand=listing.get('brand'), category=category,
+                subcategory=listing.get('subcategory'), title=listing.get('title'), details=details)
+            if verified['system'] == 'ALPHA':
+                aliases.add(_normalize_size_token(verified['tag_size']))
+            aliases.update(_normalize_size_token(value) for value in verified['equivalents'].get('ALPHA', []))
+            for value in verified['equivalents'].get('US', []):
+                if re.fullmatch(r'\d+(?:\.\d+)?', value):
+                    aliases.add(_normalize_size_token(f'US {value}' if category == 'shoes' else value))
+        except ValueError:
+            pass
+    return bool(aliases & allowed)
 
 
 def _sent_offer_match_pairs(db: Database, subject: str) -> set[tuple[str, str]]:
@@ -5766,6 +5783,8 @@ def _create_listing_for_owner(payload, background_tasks, principal, db, settings
         title=payload.title,
         mode="trade",
         category=payload.category,
+        subcategory=payload.subcategory,
+        size_details=payload.size_details.model_dump() if payload.size_details else None,
         brand=payload.brand,
         condition=payload.condition,
         size=payload.size,
@@ -5781,6 +5800,10 @@ def _create_listing_for_owner(payload, background_tasks, principal, db, settings
         status=payload.status,
     )
     response_payload = payload.model_dump()
+    saved_listing = db.get_listing_by_id(listing_id) or {}
+    response_payload['subcategory'] = saved_listing.get('subcategory')
+    response_payload['size_details'] = saved_listing.get('size_details')
+    response_payload['size'] = saved_listing.get('size', payload.size)
     response_payload["image"] = normalized_image
     response_payload["images"] = _display_image_urls_from_storage_images(normalized_images)
     response_payload["listed_images"] = [
@@ -5817,6 +5840,19 @@ def _create_listing_for_owner(payload, background_tasks, principal, db, settings
         created_at=created_at,
         **response_payload,
     )
+
+
+@app.get("/v1/marketplace/guidance")
+def get_marketplace_guidance(
+    principal: AuthPrincipal = Depends(get_request_principal),
+    db: Database = Depends(get_db),
+):
+    from .marketplace_guidance import marketplace_guidance
+    own = db.list_owner_listings(principal.subject, limit=5001, include_archived=False)
+    targets = db.list_recent_listings(limit=5001, include_analysis=False, include_media=False, active_only=True)
+    return marketplace_guidance(own[:5000], targets[:5000], db.get_user_profile_quiz(principal.subject),
+        _sent_offer_match_pairs(db, principal.subject), _listing_matches_viewer_preferences,
+        _trade_match_tolerance, complete=len(own) <= 5000 and len(targets) <= 5000)
 
 
 @app.get("/v1/listings")
@@ -6295,6 +6331,8 @@ def update_listing(
         title=payload.title,
         mode="trade",
         category=payload.category,
+        **({'subcategory': payload.subcategory} if 'subcategory' in payload.model_fields_set else {}),
+        **({'size_details': payload.size_details.model_dump() if payload.size_details else None} if 'size_details' in payload.model_fields_set else {}),
         brand=payload.brand,
         condition=payload.condition,
         size=payload.size,
@@ -6840,6 +6878,7 @@ def _create_offer(payload: OfferCreateRequest, principal: AuthPrincipal, db: Dat
 def list_incoming_offers(
     status: str = "pending",
     limit: int = 50,
+    offer_id: str | None = None,
     principal: AuthPrincipal = Depends(get_request_principal),
     db: Database = Depends(get_db),
 ):
@@ -6848,7 +6887,13 @@ def list_incoming_offers(
     if status_norm not in allowed_status:
         raise HTTPException(status_code=400, detail="Invalid status filter")
     filter_status = None if status_norm in {"all", "pending"} else status_norm
-    offers = db.list_trade_offers_for_subject(principal.subject, limit=limit, status=filter_status)
+    if offer_id:
+        offer = db.get_trade_offer_by_id(offer_id)
+        if not offer or principal.subject not in {offer.get("from_subject"), offer.get("to_subject")}:
+            raise HTTPException(status_code=404, detail="Offer not found")
+        offers = [offer]
+    else:
+        offers = db.list_trade_offers_for_subject(principal.subject, limit=limit, status=filter_status)
     if status_norm == "pending":
         offers = [offer for offer in offers if str(offer.get("status") or "").lower() in {"requested", "proposed", "pending"}]
     listing_ids: list[str] = []
@@ -6895,9 +6940,18 @@ def list_incoming_offers(
                 offered_listings=[ListingResponse(**x) for x in offered_listings],
             )
         )
+    serialized_items = [item.model_dump() for item in items]
+    for item in serialized_items:
+        if item["status"] == "accepted":
+            # Both participants need progress, but only their own label/address is exposed elsewhere.
+            item["shipping_progress"] = [
+                {"from_subject": shipment.get("from_subject"),
+                 "tracking_status": shipment.get("tracking_status"), "status": shipment.get("status")}
+                for shipment in db.list_shipments_for_offer(item["offer_id"])
+            ]
     return {
         "count": len(items),
-        "items": [item.model_dump() for item in items],
+        "items": serialized_items,
         "actor": {"auth_type": principal.auth_type, "subject": principal.subject},
     }
 
@@ -6994,6 +7048,27 @@ def _action_offer_impl(offer_id, payload, principal, db, settings):
         if selected_offered_id not in offered_ids:
             raise HTTPException(status_code=400, detail="Select one offered item to accept for this trade")
     receive_address_payload = payload.receive_address.model_dump() if payload.receive_address else None
+    if payload.status == "accepted":
+        receive_address_payload = {
+            key: value.strip() if isinstance(value, str) else value
+            for key, value in receive_address_payload.items()
+        }
+        selected_address = {
+            "name": receive_address_payload.get("full_name"),
+            "line1": receive_address_payload.get("address_line1"),
+            "city": receive_address_payload.get("city"),
+            "state": receive_address_payload.get("state"),
+            "postal": receive_address_payload.get("postal_code"),
+            "country": receive_address_payload.get("country"),
+        }
+        if not _address_complete(selected_address):
+            raise HTTPException(
+                status_code=400,
+                detail="Select a complete receive shipping address, including name, street, city, state, ZIP code and country, before accepting trade",
+            )
+        _require_standard_shipping_region(selected_address)
+        receive_address_payload["state"] = receive_address_payload["state"].upper()
+        receive_address_payload["country"] = receive_address_payload["country"].upper()
     final_acceptance = (
         payload.status == "accepted"
         and principal.subject == str(offer.get("from_subject") or "")
@@ -7138,6 +7213,10 @@ def _receive_address_snapshot_from_offer(*, offer: dict, subject: str, db: Datab
     key = "from_receive_address" if subject == str(offer.get("from_subject") or "") else "to_receive_address"
     raw = offer.get(key)
     if isinstance(raw, dict):
+        # Legacy offers sometimes saved only name/country, not an agreed destination.
+        # Resolve those like absent snapshots; never replace an actual partial/full destination.
+        if not any(str(raw.get(k) or '').strip() for k in ('address_line1', 'address_line2', 'city', 'state', 'postal_code')):
+            return _subject_shipping_snapshot(db, subject, settings)
         return {
             "name": (raw.get("full_name") if isinstance(raw.get("full_name"), str) else None),
             "line1": (raw.get("address_line1") if isinstance(raw.get("address_line1"), str) else None),
@@ -7184,24 +7263,42 @@ def _outbound_leg_for_subject(offer: dict, subject: str) -> tuple[str, str, str,
 
 
 def _estimated_shipping_weight_oz_from_listing(listing: dict | None, settings: Settings) -> float:
-    if isinstance(listing, dict):
-        analysis = listing.get("analysis") if isinstance(listing.get("analysis"), dict) else {}
-        profile = analysis.get("item_profile") if isinstance(analysis.get("item_profile"), dict) else {}
-        shipping_profile = profile.get("shipping_profile") if isinstance(profile.get("shipping_profile"), dict) else {}
-        weight = shipping_profile.get("estimated_weight_oz")
-        if isinstance(weight, (int, float)):
-            numeric = float(weight)
-            if 1 <= numeric <= 240:
-                return numeric
+    from .shipping_estimates import positive_number
+    listing = listing or {}
+    analysis = listing.get('analysis') or {}
+    profile = analysis.get('item_profile') or {}
+    shipping_profile = profile.get('shipping_profile') or {}
+    weight = shipping_profile.get('estimated_weight_oz')
+    if weight is not None:
         if isinstance(weight, str):
-            match = re.search(r"(\d+(?:\.\d+)?)", weight.lower())
-            if match:
-                numeric = float(match.group(1))
-                if "lb" in weight.lower() or "pound" in weight.lower():
-                    numeric *= 16
-                if 1 <= numeric <= 240:
-                    return numeric
-    return float(settings.shippo_parcel_weight_oz)
+            match = re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*(oz|ounces?|lbs?|pounds?)?\s*', weight.lower())
+            weight = float(match.group(1)) * (16 if match.group(2) and match.group(2).startswith(('lb', 'pound')) else 1) if match else None
+        numeric = positive_number(weight)
+        if numeric is None:
+            raise HTTPException(400, 'Estimated packed weight is invalid. Update the listing analysis before getting a label.')
+        return numeric
+    from .gpt_item_profile import GptItemProfiler
+    inferred = GptItemProfiler._default_shipping_weight_oz(
+        item_type=f"{shipping_profile.get('item_type') or ''} {listing.get('title') or ''}", category=listing.get('category'))
+    if inferred is None:
+        raise HTTPException(400, 'Estimated packed weight is unavailable. Update the listing analysis before getting a label.')
+    return inferred
+
+
+def _estimated_shipping_dimensions_from_listing(listing):
+    from .shipping_estimates import default_packed_dimensions, positive_number
+    listing = listing or {}
+    analysis = listing.get('analysis') or {}
+    profile = analysis.get('item_profile') or {}
+    shipping = profile.get('shipping_profile') or {}
+    fields = [shipping.get(f'estimated_{axis}_in') for axis in ('length', 'width', 'height')]
+    if any(value is not None for value in fields):
+        dimensions = dict(zip(('length', 'width', 'height'), [positive_number(value) for value in fields]))
+    else:
+        dimensions = default_packed_dimensions(shipping.get('item_type'), listing.get('title'), listing.get('category'))
+    if not dimensions:
+        raise HTTPException(400, 'Estimated packed dimensions are unavailable. Update the listing analysis before getting a label.')
+    return dimensions
 
 
 def _hydrate_shipment_party_fields(db: Database, shipment: dict) -> dict:
@@ -7438,7 +7535,8 @@ def _send_listing_published_email_if_configured(
     brand = str(listing.get("brand") or "").strip()
     category = str(listing.get("category") or "").strip()
     condition = _listing_condition_label(listing.get("condition"))
-    size = str(listing.get("size") or "").strip()
+    from .listing_sizes import listing_display_size
+    size = listing_display_size(listing).strip()
     city = str(listing.get("city") or "").strip()
     description = str(listing.get("description") or "").strip()
     estimated_value = listing.get("estimated_value")
@@ -7845,6 +7943,7 @@ def _shippo_quote_rate(
     from_addr: dict[str, str | None],
     to_addr: dict[str, str | None],
     parcel_weight_oz: float | None = None,
+    parcel_dimensions: dict | None = None,
 ) -> dict[str, str]:
     key = (settings.shippo_api_key or "").strip()
     if not key:
@@ -7857,9 +7956,12 @@ def _shippo_quote_rate(
     _require_standard_shipping_region(from_addr, to_addr)
     base = settings.shippo_api_base_url.rstrip("/")
     headers = {"Authorization": f"ShippoToken {key}", "Content-Type": "application/json"}
-    if parcel_weight_oz is not None and float(parcel_weight_oz) > 80:
-        raise HTTPException(400, 'Estimated packed weight exceeds the 5 lb standard shipping allowance. Contact support.')
-    package_weight_oz = 80.0  # Purchase the full five-pound allowance, including packaging.
+    from .shipping_estimates import validate_parcel
+    try:
+        parcel = validate_parcel(parcel_weight_oz, parcel_dimensions or {})
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
+    package_weight_oz = parcel['weight_oz']
     shipment_payload = {
         "address_from": {
             "name": from_addr.get("name"),
@@ -7884,7 +7986,7 @@ def _shippo_quote_rate(
             "phone": to_addr.get("phone"),
         },
         "parcels": [{
-            "length": "16", "width": "12", "height": "8", "distance_unit": "in",
+            **{axis: str(parcel[axis]) for axis in ("length", "width", "height")}, "distance_unit": "in",
             "weight": str(package_weight_oz), "mass_unit": "oz",
         }],
         "async": False,
@@ -8194,7 +8296,7 @@ def _process_shipping_reminders_once(*, settings: Settings) -> None:
             if settings.shipping_reminder_auto_track:
                 current = _refresh_shipment_tracking_status(db=db, settings=settings, shipment=current)
             status = str(current.get("status") or "").lower()
-            if status in {"shipped", "delivered", "cancelled"}:
+            if status in {"shipped", "out_for_delivery", "delivered", "returned", "exception", "cancelled"}:
                 continue
             reference_dt = _parse_iso_dt(str(current.get("last_ship_reminder_at") or "")) or _parse_iso_dt(str(current.get("created_at") or ""))
             if reference_dt and (now - reference_dt) < interval:
@@ -8624,7 +8726,6 @@ def _create_or_refresh_trade_shipment_for_subject(
     receiver_profile["email"] = _subject_shipping_snapshot(db, to_subject, settings).get("email")
     receiver_profile["phone"] = _subject_shipping_snapshot(db, to_subject, settings).get("phone")
     outbound_listing = db.get_listing_by_id(from_listing_id)
-    parcel_weight_oz = _estimated_shipping_weight_oz_from_listing(outbound_listing, settings)
 
     existing_shipments = db.list_shipments_for_offer(offer_id)
     existing_leg = next(
@@ -8655,19 +8756,41 @@ def _create_or_refresh_trade_shipment_for_subject(
 
     _require_standard_shipping_region(sender_profile, receiver_profile)
     from .label_purchases import purchase_once, require_quote
-    snapshot = _shipping_confirmation_snapshot(sender_profile, receiver_profile, parcel_weight_oz)
     # A completed durable purchase may be replayed to recover a failed shipment save.
-    purchase = db.fetchone(f'SELECT status FROM shipping_label_purchases WHERE offer_id={db.param} AND owner_subject={db.param}', (offer_id, subject))
+    purchase = db.fetchone(f'SELECT status,rate_id FROM shipping_label_purchases WHERE offer_id={db.param} AND owner_subject={db.param}', (offer_id, subject))
     db.commit()
-    quoted = require_quote(db, offer_id=offer_id, subject=subject, rate_id=rate_id, snapshot=snapshot) if not purchase else {}
+    quoted = {}
+    if not purchase:
+        snapshot = _shipping_confirmation_snapshot(sender_profile, receiver_profile,
+            _estimated_shipping_weight_oz_from_listing(outbound_listing, settings),
+            _estimated_shipping_dimensions_from_listing(outbound_listing))
+        quoted = require_quote(db, offer_id=offer_id, subject=subject, rate_id=rate_id, snapshot=snapshot)
+    if purchase:
+        original_quote = db.fetchone(f'SELECT snapshot_json FROM shipping_label_quotes WHERE rate_id={db.param} AND offer_id={db.param} AND owner_subject={db.param}', (purchase[1], offer_id, subject))
+        db.commit()
+        quoted = json.loads(original_quote[0]) if original_quote else {}
+
     def buy(metadata):
         result = _shippo_buy_label_from_rate(settings=settings, rate_id=str(rate_id or ''), metadata=metadata)
-        return {**result, 'purchased_at': datetime.now(timezone.utc).isoformat(), 'amount': quoted.get('provider_amount'), 'currency': quoted.get('provider_currency')}
+        return {**result, 'confirmed_parcel': quoted.get('parcel'), 'confirmed_addresses': {key: quoted.get(key) for key in ('from', 'to')}, 'purchased_at': datetime.now(timezone.utc).isoformat(), 'amount': quoted.get('provider_amount'), 'currency': quoted.get('provider_currency')}
     from .shippo_purchase_recovery import recover
     label_result = purchase_once(db, offer_id=offer_id, subject=subject, rate_id=str(rate_id or ''), buy=buy,
         reconcile=lambda metadata, previous: recover(settings, metadata, previous))
+    confirmed_addresses = label_result.get('confirmed_addresses') or quoted
+    for role, profile in [('from', sender_profile), ('to', receiver_profile)]:
+        confirmed = confirmed_addresses.get(role)
+        if isinstance(confirmed, dict) and _address_complete(confirmed):
+            profile.update(confirmed)
 
     if existing_leg:
+        # Save the exact confirmed destination, not the legacy placeholder or a later profile edit.
+        columns, values = [], []
+        for role, profile in [('from', sender_profile), ('to', receiver_profile)]:
+            for column, key in [('name','name'),('address_line1','line1'),('address_line2','line2'),('city','city'),('state','state'),('postal_code','postal'),('country','country')]:
+                columns.append(f'{role}_{column}={db.param}')
+                values.append(profile.get(key))
+        db.execute(f'UPDATE trade_shipments SET {",".join(columns)} WHERE shipment_id={db.param}', (*values, existing_leg['shipment_id']))
+        db.commit()
         updated = db.update_trade_shipment_label(
             shipment_id=str(existing_leg.get("shipment_id") or ""),
             carrier=label_result.get("carrier"),
@@ -8725,12 +8848,17 @@ def _create_or_refresh_trade_shipment_for_subject(
     return created
 
 
-def _shipping_confirmation_snapshot(from_addr, to_addr, weight):
+def _shipping_confirmation_snapshot(from_addr, to_addr, weight, dimensions=None):
     # Persist exactly what the sender confirms; contact-only email/phone changes do not invalidate postage.
     fields = ('name', 'line1', 'line2', 'city', 'state', 'postal', 'country')
+    from .shipping_estimates import validate_parcel
+    try:
+        parcel = validate_parcel(weight, dimensions or {})
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from error
     return {'from': {k: from_addr.get(k) or '' for k in fields},
             'to': {k: to_addr.get(k) or '' for k in fields},
-            'parcel': {'weight_oz': 80.0, 'length': 16, 'width': 12, 'height': 8, 'distance_unit': 'in'},
+            'parcel': parcel,
             'limitations': 'USD 12 each way. Maximum packed weight 5 lb (80 oz); outside dimensions at most 16 × 12 × 8 inches (rotate box to compare). Contiguous 48 US states and DC only. Larger or heavier packages are not supported; contact support before purchasing.'}
 
 
@@ -8755,6 +8883,10 @@ def get_shipping_quote(
     to_full = _subject_shipping_snapshot(db, to_subject, settings)
     to_addr["email"] = to_full.get("email")
     to_addr["phone"] = to_full.get("phone")
+    if not _address_complete(from_addr):
+        raise HTTPException(400, 'Add a complete sender shipping address in Profile before getting a label.')
+    if not _address_complete(to_addr):
+        raise HTTPException(400, 'The recipient needs a complete receive address before a shipping label can be created. Ask them to update their shipping address.')
     _require_standard_shipping_region(from_addr, to_addr)
     outbound_listing = db.get_listing_by_id(from_listing_id)
     quote = _shippo_quote_rate(
@@ -8762,11 +8894,12 @@ def get_shipping_quote(
         from_addr=from_addr,
         to_addr=to_addr,
         parcel_weight_oz=_estimated_shipping_weight_oz_from_listing(outbound_listing, settings),
+        parcel_dimensions=_estimated_shipping_dimensions_from_listing(outbound_listing),
     )
     from .shipping_rate_logs import save_rate_log
     save_rate_log(db, offer_id=offer_id, subject=principal.subject, listing_id=from_listing_id, quote=quote)
     display_quote = _apply_shippo_flat_rate_quote(settings=settings, quote=quote)
-    confirmation = _shipping_confirmation_snapshot(from_addr, to_addr, _estimated_shipping_weight_oz_from_listing(outbound_listing, settings))
+    confirmation = _shipping_confirmation_snapshot(from_addr, to_addr, _estimated_shipping_weight_oz_from_listing(outbound_listing, settings), _estimated_shipping_dimensions_from_listing(outbound_listing))
     expires_at = None
     if display_quote.get('rate_id') and display_quote.get('status') == 'quoted':
         from .label_purchases import save_quote
@@ -8820,7 +8953,8 @@ def create_shipping_labels(
         and _address_complete(_shipment_address_snapshot(existing_leg, "from"))
         and _address_complete(_shipment_address_snapshot(existing_leg, "to"))
     )
-    if (not offer.get("from_receive_address") or not offer.get("to_receive_address")) and not existing_leg_has_addresses:
+    resolved_receive_addresses_complete = all(_address_complete(_receive_address_snapshot_from_offer(offer=offer, subject=party, db=db, settings=settings)) for party in (from_subject, to_subject))
+    if not resolved_receive_addresses_complete and not existing_leg_has_addresses:
         raise HTTPException(status_code=400, detail="Both users must select a receive shipping address before creating labels")
     with db.analysis_execution_lock(f'trade-shipping:{offer_id}') as acquired:
         if not acquired:
@@ -8833,8 +8967,11 @@ def create_shipping_labels(
             from .shipping_lifecycle import prepare_replacement
             sender = _subject_shipping_snapshot(db, from_subject, settings)
             receiver = _receive_address_snapshot_from_offer(offer=offer, subject=to_subject, db=db, settings=settings)
+            outbound_listing = db.get_listing_by_id(_outbound_leg_for_subject(offer, principal.subject)[2])
             require_quote(db, offer_id=offer_id, subject=principal.subject, rate_id=payload.rate_id,
-                          snapshot=_shipping_confirmation_snapshot(sender, receiver, 80))
+                          snapshot=_shipping_confirmation_snapshot(sender, receiver,
+                              _estimated_shipping_weight_oz_from_listing(outbound_listing, settings),
+                              _estimated_shipping_dimensions_from_listing(outbound_listing)))
             prepare_replacement(db, settings, offer_id, principal.subject, payload.refresh_purchase_id)
         created_or_updated = _create_or_refresh_trade_shipment_for_subject(
             db=db,
@@ -8880,7 +9017,10 @@ def list_shipping_labels(
             current = _refresh_shipment_tracking_status(db=db, settings=settings, shipment=current)
         shipments_all.append(_hydrate_shipment_party_fields(db, current))
     shipments = _visible_shipments_for_subject(shipments=shipments_all, subject=principal.subject)
-    return {"offer_id": offer_id, "count": len(shipments), "shipments": shipments}
+    return {"offer_id": offer_id, "count": len(shipments), "shipments": shipments,
+            "shipping_progress": [{"from_subject": s.get("from_subject"),
+                                   "tracking_status": s.get("tracking_status"), "status": s.get("status")}
+                                  for s in shipments_all]}
 
 
 @app.get("/v1/shipments/{shipment_id}/label")

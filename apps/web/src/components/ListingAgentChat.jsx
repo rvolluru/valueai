@@ -168,8 +168,8 @@ export default function ListingAgentChat({ apiBaseUrl, apiKey, getBearerToken, c
         <button className="primary" disabled={view.busy} onClick={() => controller.confirmTrade()}>Confirm and send trade request</button>
         <button className="ghost" disabled={view.busy} onClick={() => controller.send('Cancel trade request')}>Cancel trade request</button>
       </section>}
-      {session.sent_trade && <p role="status">Trade request sent. Track it in <a href="/?tab=inbox">Trade Inbox</a>.</p>}
-      {session.existing_trade && <p role="status">Existing trade request · {session.existing_trade.status}. {session.existing_trade.same_items ? 'Same two items.' : 'Different offered items.'} <a href="/?tab=inbox">View Trade Inbox</a>.</p>}
+      {session.sent_trade && <p role="status">Trade request sent. Track it in <a href="/?tab=inbox">Trades</a>.</p>}
+      {session.existing_trade && <p role="status">Existing trade request · {session.existing_trade.status}. {session.existing_trade.same_items ? 'Same two items.' : 'Different offered items.'} <a href="/?tab=inbox">View Trades</a>.</p>}
       {!hideComposer && canEdit && pending?.type === 'question' && pending.field === 'condition' && <div role="group" aria-label="Choose item condition" className="listing-chat-quick-replies">
         {['New with tags', 'New', 'Like new'].map(condition => <button key={condition} type="button" className="ghost small" disabled={view.busy || !!files.length} onClick={() => controller.send(condition)}>{condition}</button>)}
       </div>}

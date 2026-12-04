@@ -1,5 +1,247 @@
 # Jouft listing analysis: complete process
 
+Release preparation — December 4, 2026 (**implemented; deployment pending**).
+The current web/API/worker changes described below are being validated for staging
+and production, including migrations 0019 and 0020 and installed shared size/category
+registries. Native source changes require separate mobile builds; deploying the
+server/web image does not distribute a new mobile binary. Earlier deployment labels
+remain historical until the rollout is verified.
+
+Compact marketplace guidance — December 4, 2026 (**implemented locally; not deployed**).
+Web/native display one neutral “Find more matches” panel below the Marketplace
+controls instead of stacked advisory banners. A compact summary combines ready-to-
+review listing counts and preference-suggestion counts. It is collapsed when matches
+exist and expanded when none exist; users can toggle it or dismiss it for the session
+(web session storage scoped by account; native app-session memory scoped by actor).
+Review/Publish remains a quick action when collapsed; expanded rows retain each
+original destination. Size guidance says Review sizes rather than encouraging users
+to broaden sizes they wear. How matching works moves beside the heading as a compact
+help control. Search/Liked guidance, privacy boundaries, eligibility rules and analysis
+are unchanged. Empty states do not duplicate the panel or refer to a dismissed panel.
+
+Profile usability improvements — December 3, 2026 (**implemented locally; not deployed**).
+Account, Security, Style, Shipping and Subscription use aligned labels/descriptions.
+Web/native size preferences now offer the same complete letter/US clothing and US
+shoe option sets regardless of profile gender. Changing gender does not clear dress
+sizes or category preferences; Dresses remains selectable for every profile. Compact selectors display saved selections without freeform size values. Size-filter
+inputs are omitted; expanded options use square buttons (48 points for clothing,
+64 for US shoe labels), with touch targets allowed to grow for larger text. Style and
+goal selection limits are visible and adding beyond a limit gives feedback.
+
+Account/Style/Shipping saves fetch the latest server profile and merge only that
+section's fields, preserving other saved sections and billing state. Dirty-state
+messages and leave/discard guards distinguish local drafts from persisted values.
+Security uses only Update password; the native generic Save footer is absent there.
+Address summaries start collapsed, with explicit Edit/Cancel and Save addresses;
+native incomplete addresses cannot silently disappear on Save. Payment failures on
+web stay in Subscription with selection/error intact. Current-plan summaries and
+consistent Free/Starter/Pro names distinguish saved plans from prospective changes;
+payment-method refresh avoids the previous effect self-cancellation. Existing
+invitation-code components, their placement relative to plan selection, redemption,
+consent and renewal behavior remain unchanged.
+
+Contact-email wording distinguishes it from sign-in identity, and birthday/optional
+phone explanations state their purpose. Native Help/activity controls are collapsed,
+notification controls explain immediate saving and device permission, denied
+permission links to device settings, and internal push-token/test controls are removed.
+This changes profile interaction and the options users can save for matching; it does
+not alter listing analysis, pricing, matching tolerance or publication gates. No
+schema migration is required for this Profile change.
+
+User-facing terminology — December 3, 2026 (**implemented locally; not deployed**).
+Web/native navigation and listing/trade flows consistently use Marketplace, My Closet,
+Trades and Profile. Internal route keys (`portfolio`, `closet`, `inbox`) and API names
+are unchanged. Photo-check instructions describe identifying the item and checking
+photos without naming Gemini; listing progress describes analysis in plain language.
+Native navigation labels use sentence case and a single line, shrinking text to fit
+the tab width when necessary.
+Admin diagnostics/provider names remain technical where they identify actual models.
+This copy/layout change does not change model calls, analysis or publication rules.
+
+Routine notification presentation — December 3, 2026 (**implemented locally;
+not deployed**). New foreground trade/like/shipping activity uses Jouft-styled,
+non-modal banners with View and Dismiss actions on web and native. Completed
+shipping-label creation also uses this presentation, including the five-business-day
+shipping reminder. Purchase/acceptance confirmations and actionable error dialogs
+remain separate; banner display is deferred while a confirmation dialog is open.
+Native banners are also hidden while the keyboard is visible, preserving form space.
+Banners do not move focus, block editing, change listing state or mark notifications
+read merely by appearing. Web notification View retains existing mark-read behavior;
+native View opens the corresponding activity/trade screen.
+
+The foreground queue is limited to three and coalesces identical queued title/body
+updates while preserving the current banner. Dismiss advances the queue without
+marking activity read. Durable history is separate from this bounded presentation.
+Banners persist until dismissed/viewed; no reading-time limit is imposed. Initial
+notification history hydration stays silent. Native foreground updates no longer
+schedule duplicate local OS banners; background delivery still respects notification
+preferences and permissions. Existing remote push delivery is unchanged. No model,
+analysis, publication, trade-acceptance or label-purchase decision rules change.
+
+Mobile form layout — December 3, 2026 (**implemented locally; not deployed**).
+The signed-in scrollable workspace and its profile/create/trade action bars share
+keyboard avoidance, within the existing safe area. Bottom tabs and the assistant
+launcher hide while the software keyboard is visible. Forms retain tap-to-submit
+behavior and dismiss the keyboard through scrolling. Compact shared buttons keep
+44-point minimum height; long control labels use sentence case, reduced tracking
+and wrapping. Action footers stack below 380 points or above 1.2 font scale; footer
+status text allows two lines. Branded shipping confirmation buttons use the same
+less-dense text treatment. No analysis inputs, matching, publication decisions or
+shipping purchase logic change. The iOS simulator profile field and Save action
+were checked with its software keyboard visible; Android and enlarged-text device
+checks remain manual QA work.
+
+Marketplace eligibility guidance — December 3, 2026 (**implemented locally; not deployed**).
+Web and mobile request authenticated, read-only `/v1/marketplace/guidance` after the
+marketplace feed finishes paging when fewer than six matches are visible, excluding
+search and Liked views. Guidance uses the viewer's saved profile, published closet
+items, active marketplace listings and already-sent pairs under the same directional
+value tolerance and preference predicate as matching. It does not change eligibility.
+Only Review-status listings count as ready to review; drafts are not published items.
+Actions lead to the closet/review filter, Style preferences or trade inbox. Missing
+size/category suggestions are based on value-compatible targets; otherwise guidance
+can explain that no value-compatible items were found. Existing eligible requests
+are identified separately. Search and Liked views use their own clear/reset messages.
+
+Responses return explanation/action codes and text, never other members' listing IDs,
+owner details, prices or unpublished inventory. Scans are bounded at 5,000 own and
+5,000 active listings; incomplete scans avoid a definitive no-value-match claim.
+Unavailable/older APIs use neutral fallback guidance. A shared “How matching works”
+explanation describes published items, category/size preferences, value compatibility,
+existing requests and directional matching. No reanalysis, publication, emails or
+model calls are triggered by viewing guidance.
+
+Standardized listing subcategory — December 3, 2026 (implemented locally; **not
+deployed**). Migration `0019_listing_subcategories` has been applied only to the
+local database. Production/staging have not received this schema or code.
+
+Listing identity now has a dedicated nullable `subcategory` alongside the broad
+`category`. Gemini identification/formatting and structured profile schemas request
+one standardized value valid for the main category, or null when unclear. The
+normalized value is stored in `analysis.item_profile.subcategory` and copied to the
+listing's `subcategory` column by creation and analysis-result merges. OpenAI
+valuation receives this as identity context; it does not choose a replacement
+classification. Pricing-model routing and analysis reuse rules are unchanged.
+
+| Main category | Example standardized subcategories |
+|---|---|
+| `clothes` | `dress`, `top`, `shirt`, `blouse`, `t_shirt`, `sweater`, `jacket`, `coat`, `pants`, `jeans`, `shorts`, `skirt`, `jumpsuit` |
+| `shoes` | `sneakers`, `boots`, `ankle_boots`, `heels`, `pumps`, `flats`, `loafers`, `sandals`, `mules` |
+| `handbag` | `tote`, `shoulder_bag`, `crossbody_bag`, `clutch`, `satchel`, `backpack`, `top_handle_bag` |
+| `accessories` | `belt`, `scarf`, `shawl`, `hat`, `gloves`, `sunglasses`, `wallet`, `cardholder`, `jewelry`, `watch` |
+
+The complete vocabulary is shared from
+`packages/app-client/src/listingSubcategories.json`. Create/update requests validate
+the pair; a subcategory from another category or an arbitrary value returns 422.
+Listing responses, including lightweight feeds, carry the dedicated field. Web and
+native manual listing forms place Subcategory directly below Category, display its
+readable label and allow a correction or
+unknown value. Omitting the field on an update preserves the saved value; explicit
+null clears it. Background merges fill unknown values from analysis and preserve
+an existing valid selection. A main-category change discards incompatible values.
+Corrections affect classification metadata/sizing and do not by themselves start
+pricing analysis, regenerate images or alter publication gates.
+
+Migration backfill accepts only valid stored structured subcategories or recognized
+legacy `shipping_profile.item_type` aliases. It does not classify from listing
+titles, infer gender from the owner or call a model. Unclear legacy values remain
+null. Normal analysis can populate those later; no bulk reanalysis is performed.
+
+Sizing uses the dedicated subcategory to restrict the chart family (for example,
+`dress`/`top` versus `pants`/`skirt`) rather than asking the owner to identify that
+family again. If gender is not explicit in the item title, the user still chooses
+women's or men's chart. A dedicated standardized garment-gender field is not part
+of this change. Chat classification prompts/forms beyond the existing shared
+analysis output are unchanged.
+
+
+Brand-aware original tag sizing — December 3, 2026 (implemented locally;
+**not deployed**). Migration `0020_listing_size_details` is applied only locally.
+Web and native manual create/edit controls use a shared, pinned registry verified
+December 3, 2026; charts are not fetched dynamically during listing analysis.
+
+| Brand | Implemented chart coverage and limits |
+|---|---|
+| [Gucci](https://www.gucci.com/us/en/st/gucci-clothing-size-chart) | Women's dresses/tops and bottoms; men's shirts/tops and bottoms. No verified coat/jacket mapping; these use original-tag entry. |
+| [Veronica Beard](https://veronicabeard.com/pages/jackets-size-guide) | Women's dresses, outerwear, tops/tees, bottoms, jeans and knitwear, each using its category guide. Outerwear includes coats, jackets, blazers and vests. Published ranges remain ranges. |
+| [Theory](https://www.theory.com/size-guide-page.html) | Women's tops, jackets, dresses, bottoms and shoes; men's outerwear, blazers and shoes. Women's jackets do not imply coat coverage. Ambiguous international apparel headings are not converted. |
+| [Jimmy Choo](https://us.jimmychoo.com/en/footer-size-guide.html) | Women's/men's shoes and belts; separate snow-boot chart selected by explicit snow wording. Half sizes use the brand's published conversion. |
+| [Cinq à Sept](https://cinqasept.nyc/pages/size-chart) | Women's clothing native numeric and alpha sizes. Independent rows are not treated as verified equivalents. |
+
+The listing retains nullable `size_details` in `listings.size_details_json`:
+`tag_size` (up to 24 characters), `system`, optional `chart_id`, verified
+`equivalents`, `source_url` and `verified_on`. Supported systems are US, IT, EU,
+FR, UK, ALPHA, JEANS, CM and UNSPECIFIED. The original tag is displayed separately
+from equivalents on listing cards and manual review. The existing `size` field
+uses a verified US equivalent only when it is a single unambiguous numeric value;
+otherwise it retains the formatted original tag. A range such as US 0–2 never
+becomes a guessed single size. Body measurements do not create conversions.
+
+The dedicated subcategory restricts available chart families. Explicit item-title
+gender can select a chart; the owner's gender is never used. A mixed-gender brand
+with only one applicable gender chart still requires a choice when item gender is
+unknown. Unsupported categories/sizes allow original-tag entry without conversion.
+Changing chart context invalidates equivalents while preserving the tag and system.
+
+The server validates chart applicability and recomputes equivalents, ignoring
+client-supplied conversion/source metadata. Invalid chart or tag combinations return
+422. Omitted metadata on legacy updates preserves an unchanged saved size; changing
+the legacy size discards stale metadata. Analysis merges preserve original tags and
+invalidate conversions if classification changes. Migration does not guess tag
+systems for old listings. Strict size matching accepts verified US/alpha aliases,
+never treats an Italian number as a US number, and does not expand ranges. Explicit
+UNSPECIFIED tags do not match numeric size preferences; metadata-free legacy
+listings retain existing matching behavior.
+
+These sizing actions do not start model calls, reprice listings, regenerate mannequin
+images or change publication gates. Chat size prompts remain unchanged.
+
+
+Updated December 3, 2026 — estimated shipping parcels (implemented locally; **not deployed**).
+This section supersedes earlier descriptions of shipping estimates and full-allowance
+carrier quoting. Existing production behavior is unchanged until deployment.
+
+Identification/profile prompts now request estimated **packed** weight in ounces and
+outside packed length, width and height in inches, including protective packaging
+and any included original box. These remain estimates, not physical measurements.
+The normalized profile is persisted within the existing listing analysis JSON;
+no new database columns are required.
+
+| `item_profile.shipping_profile` field | Implemented behavior |
+|---|---|
+| `estimated_weight_oz` | Positive packed-weight estimate; missing values use item-type defaults. Large positive estimates remain visible rather than being discarded above 15 lb. |
+| `estimated_length_in`, `estimated_width_in`, `estimated_height_in` | Positive packed dimension estimates. Missing fields use item-type packaging defaults when recognized. |
+| `dimensions_source` | `analysis` when all three dimensions came from the model; otherwise `category_estimate`. |
+| `weight_class`, `confidence`, `rationale` | Existing descriptive shipping metadata remains available. |
+
+For older listings without dimension fields, quote-time resolution uses the saved
+item type, title and category: small accessories typically 8 × 8 × 3 inches;
+ankle boots 16 × 12 × 7; sneakers 16 × 12 × 8; other shoes 14 × 10 × 5;
+recognized large totes 20 × 16 × 8; small handbags 14 × 10 × 6; other handbags
+16 × 12 × 8; substantial outerwear 16 × 12 × 6; jackets 16 × 12 × 5;
+light apparel/accessories 12 × 10 × 3; other recognized apparel 14 × 10 × 4.
+Rules are ordered; specific item types precede broad categories. These defaults
+are not a measured guarantee and do not backfill existing listing records.
+Unknown parcels require updated analysis. Explicit invalid/partial saved dimensions
+and invalid weights block quoting rather than silently buying the full allowance.
+
+The active explicit-purchase shipping flow sends estimated packed weight and
+dimensions to Shippo `/shipments/`, rather than always sending 80 oz and
+16 × 12 × 8 inches. Estimates above 80 oz or beyond the rotated 16 × 12 × 8-inch
+standard limit are rejected. Quote confirmation persists the same parcel used
+for rating; changing an estimate invalidates an unpurchased quote. Replacement
+labels require a fresh matching parcel quote. Paid-label replay/recovery retains
+the original quote and does not buy again based on later analysis changes.
+
+The user-facing quote remains **USD 12.00**. The selected carrier's actual postage
+cost is retained separately. Web/native confirmation shows the parcel weight and
+dimensions being purchased as label package details; these are no longer presented
+as a full five-pound allowance for every label. Users confirm the actual packed
+parcel does not exceed the displayed measurements. Existing labels and listing
+analyses are not regenerated by this change. Customer collection of the displayed
+flat fee remains outside this change.
+
+
 Shoe marketplace size-to-fit — November 29, 2026 (web deployed and verified in production; native build pending):
 web and native marketplace cards use centered contain fitting for shoe-category
 hero images, including approved mannequin previews and original-photo fallbacks.
@@ -1390,6 +1632,12 @@ must choose whether to include or exclude them.
 
 Included previews can appear in Marketplace; excluded previews stay out of the public
 gallery. This disclaimer is associated with the **AI mannequin image**, not every original:
+
+Mobile Edit Listing disclosure placement — December 3, 2026 (implemented locally;
+not deployed): photo thumbnails do not show the mannequin disclaimer. Opening a
+mannequin image in the expanded gallery shows it below the image; original photos
+do not show it. This changes disclosure placement only, not generation, approval,
+saved images or publication rules.
 
 > AI-generated styling preview. Garment details, fit, and color may differ from the actual item. Refer to the original photos for accuracy. Additional styling items are not included.
 

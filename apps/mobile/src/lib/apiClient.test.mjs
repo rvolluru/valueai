@@ -131,3 +131,17 @@ test('Active and Closed fall back only when an older API rejects grouping filter
     global.fetch = original;
   }
 });
+
+test('single-trade refresh recovers when old API ignores offer_id', async () => {
+  const original=global.fetch;
+  try {
+    const calls=[];
+    global.fetch=async url=>{calls.push(url);return {ok:true,json:async()=>({items:calls.length===1?[{offer_id:'newest'}]:[{offer_id:'newest'},{offer_id:'selected',status:'accepted'}]})}};
+    const client=createMobileApiClient({apiBaseUrl:'https://example.test'});
+    const result=await client.incomingOffers('all',1,{},'selected');
+    assert.deepEqual(result.items,[{offer_id:'selected',status:'accepted'}]);
+    assert.match(calls[0],/offer_id=selected/);assert.match(calls[1],/limit=200/);
+    global.fetch=async()=>({ok:true,json:async()=>({items:[{offer_id:'other'}]})});
+    await assert.rejects(client.incomingOffers('all',1,{},'selected'),/Unable to retrieve current trade details/);
+  } finally {global.fetch=original;}
+});

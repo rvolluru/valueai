@@ -497,3 +497,80 @@ Web/native label cards show a **Refresh label (30+ days old)** action for unused
 Migration `0018_shipping_label_history` stores prior purchase rows so admin purchase/refund history remains accessible. New-label creation resets its own purchase age and shipping deadline. Shipped/delivered/returned labels cannot use automatic refresh. Refresh is not an automatic scheduler, and does not implement collection of the customer shipping fee. Production and staging web/API deployment was verified December 1, 2026; live postage/refund operations were not used for verification. Native builds and authenticated manual acceptance remain pending.
 
 December 1 deployment: commit `67d0f30`, production workflow [46723180947](https://github.com/rvolluru/valueai/actions/runs/46723180947) succeeded. Production API 207 / worker 75 and staging API 24 / worker 15 reached steady state. Required migrations completed before rollout (staging 0016–0018; production 0018). All four services retained exactly their previous environment values and secret references. Live bundles include the styled label-creation dialog, age-based refresh action and address-region notice, and omit the Trade Inbox report button/handler. Label-list loading no longer triggers creation alerts. Health returned 200 and unauthenticated shipping admin endpoints returned 401 in both environments. Native app distribution requires separate builds.
+
+### Legacy shipping address recovery — December 2, 2026 (local; not deployed)
+
+Trade acceptance now validates the selected receive address itself, even when the saved profile address is complete. Name, street, city, state, ZIP code and country must be nonblank; the destination must be in the contiguous 48 US states or DC. Invalid selections return HTTP 400 before acceptance is persisted. Accepted snapshots have surrounding whitespace removed and state/country uppercased. This checks completeness and supported region, not carrier deliverability.
+
+A missing receive snapshot, or an old snapshot with no street/city/state/postal destination fields (name/country only), resolves to that member's saved profile shipping address. Existing partial or complete destination fields are never silently replaced or merged with another address. Incomplete resolved addresses produce an actionable HTTP 400 before region validation or Shippo calls. Legacy accepted trades may create labels when both resolved receive addresses are complete, even when old snapshot JSON is absent; a current confirmed quote still binds the exact addresses.
+
+Successful purchases retain confirmed addresses in the durable purchase result. Recovery also reads the original stored quote, rather than substituting a later profile edit. When an old placeholder shipment receives its first label, its address fields are updated to those confirmed on the quote, so document download does not remain blocked by the placeholder. The web action shows loading feedback and a visible error dialog; it does not silently fail before confirmation. No live label purchase was used to verify this local change.
+
+### Mobile trade detail refresh — December 3, 2026 (local; not deployed)
+
+`GET /v1/offers/incoming?status=all&offer_id=<id>` returns one hydrated trade with current item details, regardless of the Inbox filter or list limit. Missing trades and trades belonging to another account return 404. Mobile fetches this record on every trade opening, replaces the cached record and uses the refreshed status to load shipping labels for accepted trades, proposal candidates when applicable, or a fresh quote for pending/proposed trades. Failures are surfaced; opening a trade never purchases postage.
+
+December 3 compatibility correction (local; not deployed): older deployed APIs ignore the new `offer_id` query parameter. Mobile detects a response without the selected trade and retries the existing all-trades endpoint with limit 200, selecting the exact ID from that fresh response. If still absent it shows a retry screen; it never substitutes cached details. The targeted API remains necessary for trades older than that legacy 200-record window. Trade details and actions remain hidden until the refresh completes; failed refreshes show Retry/Back to Inbox. Late responses after leaving/opening another trade do not reveal the previous trade.
+
+### Trade shipping progress — December 3, 2026 (local; not deployed)
+
+Accepted trade records and the authorized shipping-label response include `shipping_progress`, a summary of both shipment legs containing only sender subject, tracking_status and shipment status. Other-member label URLs and address fields remain excluded from the label response. Web/mobile badges use these stored carrier tracking states: Ready to ship until the current member's package moves; Waiting for [name] to ship when only that member has shipped; In transit when both packages have moved; Delivered only when both are delivered. Exceptions/returns show Shipping issue. Label creation/pre-transit does not establish shipment. On older APIs with only own-leg data, the UI reports own-leg transit/delivery without claiming the other party's status. The label refresh updates this summary from the API's existing tracking refresh behavior; carrier status freshness depends on tracking updates reaching the backend.
+
+### Estimated-parcel carrier rates — December 3, 2026 (local; not deployed)
+
+The explicit shipping quote sends the listing's estimated packed weight and outside dimensions to Shippo. New analysis profiles store estimated_length_in, estimated_width_in and estimated_height_in alongside estimated_weight_oz; recognized legacy listings use item-type estimates without mutating their analysis. Unknown/invalid estimates and parcels over 80 oz or the rotated 16 × 12 × 8-inch limit return HTTP 400. Confirmation includes the rated parcel and user-facing USD 12.00; actual selected carrier postage cost stays separate. Purchase/replacement requires the current estimated parcel to match the confirmed quote. Paid-label recovery/reprint uses the original purchase/quote rather than requiring new estimates. Confirmation UI shows label package details and asks users to verify their actual packed parcel does not exceed those values. Existing labels are unaffected; this change does not collect the displayed customer flat fee.
+
+### Brand/category manual size selection — December 3, 2026 (local; not deployed)
+
+Manual web/mobile listing controls use a shared verified chart registry, initially Gucci clothing (official chart verified December 3). Users choose the garment's women/men and tops/bottoms range unless both are explicit in its title. Displayed chart equivalents do not change the API schema: selecting US 8 / IT 44 / EU 40 saves the existing size string `8`. XXXS, with no US equivalent, saves `XXXS`. Current values outside the chart remain selectable. Profile gender is not used as garment gender. Other brands/categories use existing generic options and available chart links; no unverified brand conversions are generated. Automated analysis/chat/matching behavior is unchanged.
+
+### Listing subcategory — December 3, 2026 (local; not deployed)
+
+Listing create/update/response payloads now include nullable `subcategory`, a stable category-scoped string (for example category `clothes` / subcategory `dress`, or `shoes` / `ankle_boots`). Invalid pairs and unknown tokens return 422. The shared taxonomy is `packages/app-client/src/listingSubcategories.json`. Creation and analysis merges populate the dedicated column from normalized `analysis.item_profile.subcategory`; validated legacy shipping item types are a fallback. Omitted update fields preserve existing selections; explicit null clears them. Existing valid selections survive background analysis merges. Main-category changes remove incompatible values. Manual web/mobile forms allow reviewing/correcting the field and use it to narrow brand size charts. This does not add garment gender, change matching rules or trigger a paid reanalysis on correction. Migration 0019 has been applied locally only; it backfills recognizable stored analysis values without model calls. Production/staging require migration before this code rolls out.
+
+
+### Original tag sizes (local implementation; not deployed, December 3, 2026)
+
+Listing create/update accepts optional `size_details`, and listing responses return
+it when stored. Example for a Gucci dress:
+
+```json
+{"size":"8","size_details":{"tag_size":"44","system":"IT","chart_id":"gucci-women-tops","equivalents":{"US":["8"],"IT":["44"],"EU":["40"],"UK":["12"],"ALPHA":["L"]}}}
+```
+
+The server derives canonical `size`, equivalents, source URL and verification date
+from the shared verified chart. Client equivalents are not trusted. Invalid chart
+context or unavailable tag size returns 422. Tags are limited to 24 characters.
+For unsupported charts, send the original tag/system with `chart_id:null`; no
+conversion is invented. Numeric ranges are preserved, not expanded.
+Omitting `size_details` on an update preserves metadata when size is unchanged;
+changing legacy size without metadata clears obsolete metadata. Explicit null clears
+metadata. Migration `0020_listing_size_details` adds nullable JSON storage without
+backfilling guessed systems. Only the local database has received this migration.
+
+
+### Marketplace guidance (local implementation; not deployed)
+
+`GET /v1/marketplace/guidance` requires the normal authenticated principal and
+returns `{ "reasons": [{ "code": "publish", "message": "...", "action": "closet", "label": "Go to My Closet" }], "complete": true }`.
+Reason codes: `publish`, `review`, `sizes`, `categories`, `value`, `requests`,
+`unavailable`. Actions: `closet`, `review`, `preferences`, `inbox`. Empty reasons mean
+no additional guidance was identified. Evaluates current persisted eligibility
+without altering listings or calling providers. No other-member records are returned.
+Reads are limited to 5,000 own and active marketplace listings; `complete:false`
+indicates a bounded scan, and suppresses definitive no-value-match wording.
+
+
+### Background shipment tracking — December 4, 2026 (implemented; deployment pending)
+
+The analysis worker runs the shipping poll with `SHIPPING_REMINDER_ENABLED=true`
+and `SHIPPING_REMINDER_AUTO_TRACK=true`; the API loop stays disabled when workers
+are deployed to avoid a second polling owner. The default interval is 3,600 seconds.
+The candidate query includes labelled shipments in transit (`shipped`) and excludes
+only `delivered` and `cancelled`. After refreshing, drop-off reminders are skipped
+for shipped, out-for-delivery, delivered, returned, exception and cancelled shipments.
+Status changes persist tracking details/history and create in-app notifications,
+email attempts and push attempts for both participants. Push requires registered
+tokens. A delivered badge is shipment progress, not automatic trade completion.
+The shared SES template `jouft-shipping-tracking-update-v1` in us-east-1 is deployed
+and render-validated; its source is `infra/ses/jouft-shipping-tracking-update-v1.json`.

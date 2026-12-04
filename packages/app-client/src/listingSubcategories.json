@@ -1,0 +1,6 @@
+{
+  "clothes": ["dress", "top", "shirt", "blouse", "t_shirt", "sweater", "cardigan", "hoodie", "sweatshirt", "jacket", "blazer", "coat", "vest", "pants", "jeans", "shorts", "skirt", "jumpsuit", "romper", "suit", "swimwear", "activewear", "other_clothing"],
+  "shoes": ["sneakers", "boots", "ankle_boots", "heels", "pumps", "flats", "loafers", "sandals", "mules", "slippers", "other_shoes"],
+  "handbag": ["tote", "shoulder_bag", "crossbody_bag", "clutch", "satchel", "backpack", "belt_bag", "top_handle_bag", "bucket_bag", "duffel_bag", "other_bag"],
+  "accessories": ["belt", "scarf", "shawl", "hat", "gloves", "sunglasses", "wallet", "cardholder", "jewelry", "watch", "tie", "socks", "hair_accessory", "other_accessory"]
+}

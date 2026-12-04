@@ -55,3 +55,14 @@ def test_trade_groups_preserve_postgres_tuple_column_mapping(group, status, monk
     assert offer["updated_at"] == "updated"
     assert offer["accepted_by_from"] is False
     assert offer["accepted_by_to"] is False
+
+@pytest.mark.parametrize('subject,exists', [('stranger', True), ('owner', False)])
+def test_single_trade_refresh_cannot_read_missing_or_other_accounts_trade(subject, exists):
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from app.auth import AuthPrincipal
+    from app.main import list_incoming_offers
+    db = SimpleNamespace(get_trade_offer_by_id=lambda _: {'from_subject':'owner','to_subject':'other'} if exists else None)
+    with pytest.raises(HTTPException) as error:
+        list_incoming_offers(status='all', limit=1, offer_id='trade', principal=AuthPrincipal('clerk',subject,{}), db=db)
+    assert error.value.status_code == 404

@@ -1,3 +1,15 @@
+import MarketplaceGuidance from './components/MarketplaceGuidance';
+import ProfileSizeSelect from './components/ProfileSizeSelect';
+import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload } from '../../../packages/app-client/src/profileSettings.mjs';
+import ActivityBanner from './components/ActivityBanner';
+import { enqueueActivityBanner, dismissActivityBanner } from '../../../packages/app-client/src/activityBanners.mjs';
+import { MATCHING_EXPLANATION, marketplaceEmptyMessage } from '../../../packages/app-client/src/marketplaceGuidance.mjs';
+import { listingDisplaySize } from '../../../packages/app-client/src/listingSizes.mjs';
+import ListingSubcategorySelector from './components/ListingSubcategorySelector';
+import { validListingSubcategory } from '../../../packages/app-client/src/listingSubcategories.mjs';
+import ListingSizeSelector from './components/ListingSizeSelector';
+import { tradeAcceptanceIssue } from '../../../packages/app-client/src/tradeAcceptance.mjs'
+import ShippingPurchaseDialog from './components/ShippingPurchaseDialog'
 import { shippingLabelNotice } from '../../../packages/app-client/src/shippingLabelNotice.mjs'
 import { inboxShippingState } from '../../../packages/app-client/src/inboxShippingState.mjs'
 import { CONTIGUOUS_US_STATES, SHIPPING_REGION_NOTICE } from '../../../packages/app-client/src/shippingRegions.mjs'
@@ -28,7 +40,7 @@ import { navigateTabLink, initializeAppHistory, writeAppHistory, backInApp } fro
 import { reconcileListingImages } from './lib/listingMedia.mjs'
 import { createPhotoCarousel, movePhotoCarousel } from './lib/photoCarousel.mjs'
 import { withPhotoCheckTimeout } from '../../../packages/app-client/src/photoCheck.js'
-import { tradeOfferGroup } from '../../../packages/app-client/src/tradeOffers.js'
+import { tradeOfferGroup, tradeOfferStatusMessage } from '../../../packages/app-client/src/tradeOffers.js'
 import TradeItemPicker from './components/TradeItemPicker'
 import ListingPhotoEditor from './components/ListingPhotoEditor'
 import PhotoNavigation from './components/PhotoNavigation'
@@ -871,7 +883,7 @@ const STYLE_DESCRIPTOR_OPTIONS = [
 ]
 const PROFILE_SETUP_TOTAL_STEPS = 5
 const SUBSCRIPTION_PLANS = [
-  { id: 'free', name: 'Free Tier', monthlyPrice: 0, listingsPerMonth: 3, description: '3 listings per month' },
+  { id: 'free', name: 'Free', monthlyPrice: 0, listingsPerMonth: 3, description: '3 listings per month' },
   { id: 'starter', name: 'Starter', monthlyPrice: 15, listingsPerMonth: 25, description: 'Up to 25 listings per month' },
   { id: 'pro', name: 'Pro', monthlyPrice: 25, listingsPerMonth: null, description: 'Unlimited listings' },
 ]
@@ -1004,7 +1016,7 @@ function brandSizeChartUrl(brand, category) {
   const key = `${name}:${category || ''}`
   const byCategory = {
     'gucci:shoes': 'https://www.gucci.com/us/en/st/stories/article/women-shoes-size-guide',
-    'gucci:clothes': 'https://www.gucci.com/us/en/st/stories/article/women-ready-to-wear-size-guide',
+    'gucci:clothes': 'https://www.gucci.com/us/en/st/gucci-clothing-size-chart',
     'burberry:shoes': 'https://us.burberry.com/customer-service/size-guide/',
     'burberry:clothes': 'https://us.burberry.com/customer-service/size-guide/',
     'jimmy choo:shoes': 'https://us.jimmychoo.com/en/customer-services/size-guide/',
@@ -2860,6 +2872,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [apiKey, setApiKey] = useState('local-dev-key')
   const [myListings, setMyListings] = useState([])
   const [marketListings, setMarketListings] = useState([])
+  const [marketGuidance, setMarketGuidance] = useState(null)
   const [myListingsLoading, setMyListingsLoading] = useState(false)
   const [marketListingsLoading, setMarketListingsLoading] = useState(false)
   const [myListingsHasMore, setMyListingsHasMore] = useState(false)
@@ -2879,9 +2892,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [itemTitle, setItemTitle] = useState('')
   const [itemBrand, setItemBrand] = useState('')
   const [category, setCategory] = useState('')
+  const [subcategory, setSubcategory] = useState('')
   const [userCondition, setUserCondition] = useState('')
   const [itemDescription, setItemDescription] = useState('')
   const [itemSize, setItemSize] = useState('')
+  const [itemSizeDetails, setItemSizeDetails] = useState(null)
   const [tradeNotes, setTradeNotes] = useState('')
   const [images, setImages] = useState([])
   const [previewUrls, setPreviewUrls] = useState([])
@@ -2905,6 +2920,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [createListingBusy, setCreateListingBusy] = useState(false)
   const [analysisError, setAnalysisError] = useState('')
   const [analysisResult, setAnalysisResult] = useState(null)
+  useEffect(() => {
+    setSubcategory(current => validListingSubcategory(category, current)
+      || validListingSubcategory(category, analysisResult?.item_profile?.subcategory) || '')
+  }, [category, analysisResult])
+
   const [receiptPromptPending, setReceiptPromptPending] = useState(false)
   const [receiptPromptDismissed, setReceiptPromptDismissed] = useState(false)
   const [editingListingId, setEditingListingId] = useState(null)
@@ -2942,6 +2962,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [savedListingNotice, setSavedListingNotice] = useState('')
   const [transientNotice, setTransientNotice] = useState(null)
   const [appAlert, setAppAlert] = useState(null)
+  const [shippingPurchaseDialog, setShippingPurchaseDialog] = useState(null)
+  const shippingPurchasePendingRef = useRef(false)
+  const [shippingPurchaseBusyOffer, setShippingPurchaseBusyOffer] = useState(null)
   const [supportListing, setSupportListing] = useState(null)
   const [supportReason, setSupportReason] = useState('incorrect_brand_or_title')
   const [supportMessage, setSupportMessage] = useState('')
@@ -2970,6 +2993,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [addressSuggestions, setAddressSuggestions] = useState([])
   const [addressAutocompleteActive, setAddressAutocompleteActive] = useState(false)
   const [profileSaveMsg, setProfileSaveMsg] = useState('')
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [shippingEditOpen, setShippingEditOpen] = useState(false)
+  const shippingEditBackupRef = useRef(null)
+  const profilePaymentBeforeEditRef = useRef(null)
   const profileSetupAlertRef = useRef(null)
   useEffect(() => {
     if (activeTab !== 'profile_setup' || !profileSaveMsg) return
@@ -3005,7 +3032,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const subscriptionConfirmResolverRef = useRef(null)
   const [incomingOffers, setIncomingOffers] = useState([])
   const [offersActorSubject, setOffersActorSubject] = useState('')
-  const [tradeNotification, setTradeNotification] = useState(null)
+  const [activityBanners, setActivityBanners] = useState([])
+  function showActivityBanner(banner) { setActivityBanners(queue => enqueueActivityBanner(queue, banner)) }
+  useEffect(() => { setActivityBanners([]) }, [session?.id, session?.email, apiBaseUrl, apiKey])
   const [notifications, setNotifications] = useState([])
   const [notificationsHydrated, setNotificationsHydrated] = useState(false)
   const [notificationPanelOpen, setNotificationPanelOpen] = useState(false)
@@ -3226,8 +3255,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     return Boolean(ownerName && currentName && ownerName === currentName)
   }
 
-  function syncRouteFromLocation(profileSetupComplete = false) {
+  function syncRouteFromLocation(profileSetupComplete = false, profileLeaveConfirmed = false) {
     const requestedTab = tabFromLocation()
+    if(!profileLeaveConfirmed && activeTabRef.current==='profile' && requestedTab!=='profile' && !confirmLeaveProfile()){writeAppHistory(window,tabHref('profile'),{replace:true});return}
     const nextTab = profileSetupRequired && !profileSetupComplete && requestedTab !== 'profile_setup' ? 'profile_setup' : requestedTab
     if (nextTab !== 'edit_listing') {
       setEditingListingId(null)
@@ -3259,12 +3289,34 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     }
   }
 
+  function profileHasChanges() {
+    const saved=lastLoadedProfileQuizRef.current
+    if (!saved || profileSection==='security') return false
+    if(profileSection==='subscription') return subscriptionSelectionDirty
+    return sectionSnapshot(profileQuiz, normalizeShippingAddresses(profileQuiz.shipping_addresses,profileQuiz),profileSection) !== sectionSnapshot(saved,normalizeShippingAddresses(saved.shipping_addresses,saved),profileSection)
+  }
+  function confirmLeaveProfile() {
+    if(profileSaving || securityBusy){setProfileSaveMsg('Please wait for saving to finish.');return false}
+    const dirty=profileHasChanges() || (profileSection==='security' && (securityCurrentPassword||securityNewPassword||securityConfirmPassword))
+    if(dirty && !window.confirm('Discard unsaved changes?')) return false
+    if(dirty && lastLoadedProfileQuizRef.current) applySavedProfileQuiz(lastLoadedProfileQuizRef.current)
+    if(profilePaymentBeforeEditRef.current!==null){setSelectedSubscriptionPaymentMethodId(profilePaymentBeforeEditRef.current);profilePaymentBeforeEditRef.current=null}
+    setSecurityCurrentPassword('');setSecurityNewPassword('');setSecurityConfirmPassword('')
+    return true
+  }
+  useEffect(()=>{if(activeTab==='profile' && profileHasChanges())setProfileSaveMsg('')},[profileQuiz])
+  function changeProfileSection(section) {if(section===profileSection)return;if(!confirmLeaveProfile())return;setProfileSaveMsg('');setProfileSection(section);setShippingEditOpen(false)}
+  useEffect(()=>{
+    const handler=event=>{if(activeTab==='profile' && (profileHasChanges() || securityCurrentPassword || securityNewPassword || securityConfirmPassword)){event.preventDefault();event.returnValue=''}}
+    window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler)
+  },[activeTab,profileSection,profileQuiz,subscriptionSelectionDirty,securityCurrentPassword,securityNewPassword,securityConfirmPassword])
   function navigateToRoute(tab, href = tabHref(tab), { replace = false, profileSetupComplete = false } = {}) {
     if (!VALID_TABS.has(tab)) return
+    if(activeTabRef.current==='profile' && tab!=='profile' && !confirmLeaveProfile())return
     const nextTab = profileSetupRequired && !profileSetupComplete && tab !== 'profile_setup' ? 'profile_setup' : tab
     if (typeof window === 'undefined') { setActiveTab(nextTab); return }
     writeAppHistory(window, nextTab === tab ? href : tabHref(nextTab), { replace })
-    syncRouteFromLocation(profileSetupComplete)
+    syncRouteFromLocation(profileSetupComplete, true)
   }
 
   function navigateToTab(tab) { navigateToRoute(tab) }
@@ -3287,7 +3339,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
 
   const unreadNotificationCount = notifications.filter((entry) => !entry.read).length
 
-  function addAppNotification({ type, title, body, actionTab = 'inbox', entityId = '', serverId = null, createdAt = null, read = false }) {
+  function addAppNotification({ type, title, body, actionTab = 'inbox', entityId = '', serverId = null, createdAt = null, read = false, notify = false }) {
     const notification = {
       id: serverId || `${type || 'notification'}-${entityId || Date.now()}-${Date.now()}`,
       serverId,
@@ -3300,6 +3352,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       read,
     }
     setNotifications((prev) => [notification, ...prev.filter(old => old.id !== notification.id)].slice(0, 50))
+    if (notify && !read) showActivityBanner({ title: notification.title, message: notification.body, action: actionTab, label: actionTab === 'inbox' ? 'View trades' : 'View activity', notification })
     return notification
   }
 
@@ -3345,7 +3398,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     return new Promise((resolve) => {
       setAppAlert({
         title: 'Accept Trade?',
-        message: `Accept this trade for ${targetTitle} in exchange for ${offeredTitle}? Shipping cost charged to you: ${shippingCost}.`,
+        message: `Accept this trade for ${targetTitle} in exchange for ${offeredTitle}? Estimated shipping: ${shippingCost}. You purchase your label separately when ready to ship; accepting does not purchase postage.`,
         primaryLabel: 'Accept Trade',
         onPrimary: () => {
           setAppAlert(null)
@@ -3500,6 +3553,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   useEffect(() => {
     let cancelled = false
 
+    let initialized = false
     async function pollServerNotifications() {
       try {
         const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
@@ -3528,8 +3582,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
             serverId: id,
             createdAt: item.created_at,
             read: Boolean(item.read_at),
+            notify: initialized,
           })
         })
+        initialized = true
       } catch {}
     }
 
@@ -3610,7 +3666,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     setProfileTabReloading(true)
     try {
       navigateToTab('profile')
-      setProfileSection('general')
+      // Keep users in the section they just saved.
       const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
       await loadProfileQuizIntoState({ force: true })
       const methods = await fetchPaymentMethodsRemote({
@@ -3696,7 +3752,6 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     ;(async () => {
       if (profileSection !== 'subscription') return
       if (subscriptionStripeAutoSynced) return
-      if (paymentSyncBusy) return
       setPaymentSyncBusy(true)
       try {
         const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
@@ -3716,11 +3771,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           setProfileSaveMsg(err.message || 'Failed to sync payment methods.')
         }
       } finally {
-        if (!cancelled) setPaymentSyncBusy(false)
+        setPaymentSyncBusy(false)
       }
     })()
     return () => { cancelled = true }
-  }, [profileSection, subscriptionStripeAutoSynced, paymentSyncBusy, apiBaseUrl, apiKey, clerkEnabled, getBearerToken])
+  }, [profileSection, subscriptionStripeAutoSynced, apiBaseUrl, apiKey, clerkEnabled, getBearerToken])
 
   useEffect(() => {
     if (paymentMethods.length === 0) {
@@ -3827,10 +3882,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const normalizedProfileGender = profileQuiz.gender === 'male' || profileQuiz.gender === 'female' || profileQuiz.gender === 'other'
     ? profileQuiz.gender
     : ''
-  const profileApparelSizeOptions = normalizedProfileGender === 'male' ? MALE_APPAREL_SIZE_OPTIONS : FEMALE_APPAREL_SIZE_OPTIONS
-  const profileShoeSizeOptions = normalizedProfileGender === 'male' ? MALE_SHOE_SIZE_OPTIONS : FEMALE_SHOE_SIZE_OPTIONS
+  const profileApparelSizeOptions = PROFILE_APPAREL_SIZES
+  const profileShoeSizeOptions = PROFILE_SHOE_SIZES
   const profileCategoryOptions = normalizedProfileGender === 'male'
-    ? PROFILE_CATEGORY_OPTIONS.filter((c) => c !== 'Dresses')
+    ? PROFILE_CATEGORY_OPTIONS
     : PROFILE_CATEGORY_OPTIONS
   const selectedSubscriptionPlanId = normalizeSelectableSubscriptionPlanId(profileQuiz.subscription_plan)
   const selectedSubscriptionPlan = SUBSCRIPTION_PLANS.find((plan) => plan.id === selectedSubscriptionPlanId) || SUBSCRIPTION_PLANS[0]
@@ -4021,14 +4076,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           return
         }
         if (newOffers.length > 0) {
-          setTradeNotification({
-            id: newOffers.map((offer) => offer.offer_id).join(','),
-            message: incomingTradeNotificationText(newOffers),
-          })
           newOffers.forEach((offer) => {
             addAppNotification({
               type: 'trade-received',
               title: 'Trade offer received',
+              notify: true,
               body: incomingTradeNotificationText([offer]),
               actionTab: 'inbox',
               entityId: offer?.offer_id || '',
@@ -4039,6 +4091,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           addAppNotification({
             type: 'trade-accepted',
             title: 'Trade accepted',
+              notify: true,
             body: `Trade accepted for ${notificationOfferTitle(offer)}.`,
             actionTab: 'inbox',
             entityId: offer?.offer_id || '',
@@ -4062,10 +4115,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
             const hasLabel = nextSignature.includes('label:yes')
             shippingSignatureByOfferRef.current.set(offerId, nextSignature)
             if (inboxActive) setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }))
-            if (hasLabel && !hadLabel) {
+            if (previousSignature && hasLabel && !hadLabel) {
               addAppNotification({
                 type: 'shipping-label',
                 title: 'Shipping label created',
+              notify: true,
                 body: `Shipping label is ready for ${notificationOfferTitle(offer)}.`,
                 actionTab: 'inbox',
                 entityId: offerId,
@@ -4118,6 +4172,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   }
 
   function toggleProfileArrayField(field, value, max = null) {
+    if(max && !(profileQuiz[field]||[]).includes(value) && (profileQuiz[field]||[]).length>=max){setProfileSaveMsg(`Choose up to ${max}. Remove a selection before adding another.`);return}
     profileSetupDirtyRef.current = true
     setProfileQuiz((prev) => {
       const current = field === 'jouft_goals' ? normalizeProfileGoals(prev[field]) : (Array.isArray(prev[field]) ? prev[field] : [])
@@ -4175,6 +4230,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   }
 
   function applySavedProfileQuiz(saved) {
+    lastLoadedProfileQuizRef.current = saved
     profileSetupDirtyRef.current = false
     setSubscriptionSelectionDirty(false)
     const savedShippingAddresses = normalizeShippingAddresses(saved?.shipping_addresses, saved)
@@ -4216,11 +4272,16 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   async function saveProfileQuiz() {
     if (!isAdultBirthday(profileQuiz.birthday)) throw new Error('You must be at least 18 years old to use Jouft.')
     const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
+    let payload = profilePayloadForSave()
+    if (activeTab === 'profile') {
+      const latest = await fetchProfileQuizRemote({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim(), bearerToken })
+      payload = sectionSavePayload(latest, payload, profileSection)
+    }
     const saved = await saveProfileQuizRemote({
       apiBaseUrl,
       apiKey: clerkEnabled ? '' : apiKey.trim(),
       bearerToken,
-      payload: profilePayloadForSave(),
+      payload,
     })
     applySavedProfileQuiz(saved)
     if (saved?.username) {
@@ -4458,6 +4519,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       brand: item.brand || 'unknown',
       condition: item.condition || 'n/a',
       size: typeof item.size === 'string' ? item.size : '',
+      subcategory: item.subcategory || null,
+      sizeDetails: item.size_details || null,
       estimatedValue: Number(item.estimated_value ?? item.estimatedValue ?? 0),
       matchCount: Number.isFinite(Number(item.match_count)) ? Number(item.match_count) : null,
       city: item.city || 'Your area',
@@ -4508,9 +4571,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       title: listing.title || 'Untitled listing',
       mode: 'trade',
       category: normalizedCategory,
+      ...(Object.hasOwn(listing, 'subcategory') ? {subcategory: validListingSubcategory(normalizedCategory, listing.subcategory) || null} : {}),
       brand: listing.brand || 'unknown',
       condition: normalizedCondition,
       size: listing.size || null,
+      ...(Object.hasOwn(listing, 'sizeDetails') ? {size_details: listing.sizeDetails} : {}),
       estimated_value: Number(listing.estimatedValue || 0),
       city: listing.city || 'Your area',
 	      image: imageUrls[0] || null,
@@ -4877,6 +4942,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           setCreateImageRoleCheck(null)
           setCreateImageRoleError(err.message || 'Photo checking could not finish. Your photos are safe. Select a category to continue.')
           setCategory('')
+          setSubcategory('')
           if (err.code === 'photo_check_timeout' || /timed out/i.test(err.message || '')) trackExperience('photo_check_timeout', { screen: 'create_listing', properties: { timeout_seconds: 30, image_count: selectedImages.length, scope: 'initial_photo_coverage_only' } })
         }
       } finally {
@@ -5018,8 +5084,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       description: (itemDescription || '').trim() || meaningfulDescription(overrides.description) || meaningfulDescription(listing.description) || '',
       wants: (tradeNotes || '').trim() || overrides.wants || listing.wants || 'Open to similar-value offers',
       category: category || overrides.category || listing.category || 'unknown',
+      subcategory: validListingSubcategory(category || overrides.category || listing.category, subcategory) || null,
       condition: overrides.condition || nextCondition,
-      size: itemSize || overrides.size || listing.size || null,
+      size: itemSize || null,
+      sizeDetails: itemSizeDetails,
       estimatedValue: Number(overrides.estimatedValue ?? listing.estimatedValue ?? 0),
       image: imageUrls[0] || overrides.image || listing.image || null,
       images: imageUrls.length > 0 ? imageUrls : (Array.isArray(overrides.images) ? overrides.images : listing.images || []),
@@ -5061,6 +5129,34 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       return `${item.title} ${item.brand} ${item.category} ${item.city} ${item.wants}`.toLowerCase().includes(q)
     })
   }, [allListings, deferredMarketSearch, likedListingIds, marketFilter])
+  useEffect(() => {
+    setMarketGuidance(null)
+    if (activeTab !== 'market' || marketFilter !== 'all' || deferredMarketSearch.trim() || marketListingsLoading || marketListingsPageLoading || marketListingsHasMore || filteredListings.length >= 6) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const bearer = clerkEnabled && getBearerToken ? await getBearerToken() : null
+        const { client, authContext } = createWebApiClient({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim() })
+        const data = await client.marketplaceGuidance(authContext(bearer))
+        if (!cancelled) setMarketGuidance(data)
+      } catch { /* Keep neutral guidance when diagnostics are unavailable or an older API is deployed. */ }
+    })()
+    return () => { cancelled = true }
+  }, [activeTab, marketFilter, deferredMarketSearch, marketListingsLoading, marketListingsPageLoading, marketListingsHasMore, marketListings, myListings, apiBaseUrl, apiKey, clerkEnabled, getBearerToken, session?.id])
+
+  function marketplaceGuidanceAction(action) {
+    if (action === 'search') { setMarketSearch(''); return }
+    if (action === 'liked') { setMarketFilter('all'); return }
+    if (action === 'preferences') { setProfileSection('style'); navigateToTab('profile'); return }
+    if (action === 'inbox') { navigateToTab('inbox'); return }
+    setClosetSearch('')
+    setClosetFilter(action === 'review' ? 'draft' : 'all')
+    navigateToTab('portfolio')
+  }
+  function renderMarketplaceGuidance() {
+    return <MarketplaceGuidance key={session?.id || session?.email || 'member'} reasons={marketGuidance?.reasons || []} hasMatches={filteredListings.length > 0} onAction={marketplaceGuidanceAction} sessionKey={session?.id || session?.email || 'member'} />
+  }
+
   useEffect(() => {
     if (activeTab !== 'market' || deferredMarketSearch.trim()) return
     if (marketListingsLoading || marketListingsPageLoading || !marketListingsHasMore) return
@@ -5588,7 +5684,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
         setActiveTradeRequestListingIds((prev) => Array.from(new Set([...prev, String(targetListing.id)])))
         setAppAlert({
           title: 'Trade Request Sent',
-          message: `Your request for ${targetListing.title || 'this listing'} is already active. The listing owner can review it in their Trade Inbox.`,
+          message: `Your request for ${targetListing.title || 'this listing'} is already active. The listing owner can review it in their Trades.`,
           primaryLabel: 'Close',
         })
         return
@@ -5742,6 +5838,13 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           setSavedListingNotice('Select one offered item to accept for this trade.')
           return
         }
+        const selectedListing = offeredChoices.find(listing => listingRecordId(listing) === selectedId)
+        const unavailable = tradeAcceptanceIssue(currentOffer, selectedListing)
+        if (unavailable) {
+          setSavedListingNotice(unavailable)
+          setAppAlert({ title: 'Trade unavailable', message: unavailable, primaryLabel: 'Got it' })
+          return
+        }
         selectedOfferedListingId = selectedId
       }
       if (status === 'accepted') {
@@ -5830,6 +5933,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       setOffersActorSubject(typeof refreshed?.actor?.subject === 'string' ? refreshed.actor.subject : '')
     } catch (err) {
       setSavedListingNotice(err.message || 'Failed to update trade offer.')
+      setAppAlert({ title: status === 'accepted' ? 'Trade could not be accepted' : 'Trade could not be updated', message: err.message || 'Please try again.', primaryLabel: 'Got it' })
     } finally {
       setOfferActionBusyById((prev) => {
         const next = { ...prev }
@@ -5903,6 +6007,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     })
     const shipments = Array.isArray(payload?.shipments) ? payload.shipments : []
     setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }))
+    if (Array.isArray(payload?.shipping_progress)) {
+      setIncomingOffers(previous => previous.map(offer => offer.offer_id === offerId ? { ...offer, shipping_progress: payload.shipping_progress } : offer));
+    }
     return shipments
   }
 
@@ -5957,25 +6064,42 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     return () => { cancelled = true }
   }, [activeTab, incomingOffers, shippingQuoteByOffer])
 
+  function confirmShippingPurchase(quote, replacement = false) {
+    shippingConfirmationText(quote) // Validate before opening a payment confirmation.
+    return new Promise(resolve => setShippingPurchaseDialog({ quote, replacement, resolve }))
+  }
+
   async function createShippingLabelsForOffer(offerId, refreshPurchaseId = null) {
-    const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-    const quote = await loadShippingQuoteForOffer(offerId)
-    if (!window.confirm((refreshPurchaseId ? "Replace this unused label with a new paid label? A refund will be requested for the old label but is not guaranteed.\n\n" : "") + shippingConfirmationText(quote))) return []
-    const payload = await createShippingLabelsRemote({
-      apiBaseUrl,
-      apiKey: clerkEnabled ? '' : apiKey.trim(),
-      bearerToken,
-      offerId,
-      rateId: quote?.rate_id || null,
-      refreshPurchaseId,
-    })
-    const shipments = Array.isArray(payload?.shipments) ? payload.shipments : []
-    setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }))
-    if (shipments.some(s => s.label_url)) {
-      setSavedListingNotice(shippingLabelNotice(shipments))
-      setAppAlert({ title: 'Your shipping label is ready', message: shippingLabelNotice(shipments), primaryLabel: 'Got it' })
+    if (shippingPurchasePendingRef.current) return []
+    shippingPurchasePendingRef.current = true
+    setShippingPurchaseBusyOffer(offerId)
+    try {
+      const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
+      const quote = await loadShippingQuoteForOffer(offerId)
+      if (!await confirmShippingPurchase(quote, Boolean(refreshPurchaseId))) return []
+      const payload = await createShippingLabelsRemote({
+        apiBaseUrl,
+        apiKey: clerkEnabled ? '' : apiKey.trim(),
+        bearerToken,
+        offerId,
+        rateId: quote?.rate_id || null,
+        refreshPurchaseId,
+      })
+      const shipments = Array.isArray(payload?.shipments) ? payload.shipments : []
+      setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }))
+      if (shipments.some(s => s.label_url)) {
+        showActivityBanner({ title: 'Your shipping label is ready', message: shippingLabelNotice(shipments), action: 'inbox', label: 'View trades' })
+      }
+      return shipments
+    } catch (err) {
+      const message = err.message || 'Unable to get a shipping label. Please try again.'
+      setSavedListingNotice(message)
+      setAppAlert({ title: 'Shipping label unavailable', message, primaryLabel: 'Got it' })
+      return []
+    } finally {
+      shippingPurchasePendingRef.current = false
+      setShippingPurchaseBusyOffer(null)
     }
-    return shipments
   }
 
   async function loadShippingQuoteForOffer(offerId) {
@@ -6113,9 +6237,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     setItemTitle('')
     setItemBrand('')
     setCategory('')
+    setSubcategory('')
     setUserCondition('')
     setItemDescription('')
     setItemSize('')
+    setItemSizeDetails(null)
     setTradeNotes('')
     setImages([])
     setCreateImageSlots(Array(6).fill(null))
@@ -6314,7 +6440,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       if (itemSize && !sizeOptionsForCategory(suggestions.category).includes(itemSize)) setItemSize('')
     }
     if (suggestions.condition) setUserCondition(suggestions.condition)
-    if (suggestions.size) setItemSize(suggestions.size)
+    if (suggestions.size) {setItemSize(suggestions.size);setItemSizeDetails(null)}
   }
 
   function chooseListingAssistantCondition(value) {
@@ -6451,9 +6577,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
         title: itemTitle.trim() || draftDescription || 'New listing',
         mode: 'trade',
         category,
+        subcategory: validListingSubcategory(category, subcategory) || null,
         brand: 'unknown',
         condition: draftCondition,
         size: itemSize || null,
+        sizeDetails: itemSizeDetails,
         estimatedValue: 0,
         city: 'Your area',
         image: uploadedImageUrls[0],
@@ -6491,7 +6619,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       }
       navigateToTab('portfolio')
       setAnalysisError('')
-      showClosetSuccess('Listing created. AI analysis is running in the background.')
+      showClosetSuccess('Listing created. We’re analyzing your item. You can continue using the app.')
       setShowCreateListingModal(false)
       scheduleListingRefreshes()
       return true
@@ -6521,7 +6649,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     if (createImageRoleBusy) {
       setAppAlert({
         title: 'Photo Check in Progress',
-        message: 'Gemini is still checking the photo types. This usually takes only a few seconds.',
+        message: 'We’re still checking your photos. This usually takes only a few seconds.',
         primaryLabel: 'OK',
       })
       return
@@ -6596,8 +6724,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       setShowCreateListingModal(false)
       navigateToTab('portfolio')
       showClosetSuccess(publishAfterAnalysis
-        ? 'Listing changes saved. AI analysis is running before publishing.'
-        : 'Listing updated. AI analysis is running in the background.')
+        ? 'Listing changes saved. We’re analyzing your changes before publishing.'
+        : 'Listing updated. We’re analyzing your item. You can continue using the app.')
       scheduleListingRefreshes()
     } catch (err) {
       setAnalysisError(err.message || String(err))
@@ -6759,8 +6887,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     setItemTitle(listing.title || '')
     setItemBrand(listing.brand && listing.brand !== 'unknown' ? listing.brand : '')
     setCategory(listing.category && listing.category !== 'unknown' ? listing.category : '')
+    setSubcategory(validListingSubcategory(listing.category, listing.subcategory))
     setUserCondition(listing.condition && listing.condition !== 'n/a' ? listing.condition : '')
     setItemSize(typeof listing.size === 'string' ? listing.size : '')
+    setItemSizeDetails(listing.sizeDetails || null)
     setTradeNotes(listing.wants || '')
     setItemDescription(organizeDescriptionParagraphs(
       (meaningfulDescription(listing.description) && !isLegacyGeneratedDescription(listing.description, listing.analysis?.item_profile)
@@ -6846,7 +6976,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
             <div className="app-brand-links" aria-label="Primary app sections">
               <a href={tabHref('market')} onClick={(event) => navigateTabLink(event, 'market', navigateToTab)} className={activeTab === 'market' ? 'app-brand-link active' : 'app-brand-link'}>Marketplace</a>
               <a href={tabHref('portfolio')} onClick={(event) => navigateTabLink(event, 'portfolio', navigateToTab)} className={activeTab === 'portfolio' ? 'app-brand-link active' : 'app-brand-link'}>My Closet</a>
-              <a href={tabHref('inbox')} onClick={(event) => navigateTabLink(event, 'inbox', navigateToTab)} className={activeTab === 'inbox' ? 'app-brand-link active' : 'app-brand-link'}>Trade Inbox</a>
+              <a href={tabHref('inbox')} onClick={(event) => navigateTabLink(event, 'inbox', navigateToTab)} className={activeTab === 'inbox' ? 'app-brand-link active' : 'app-brand-link'}>Trades</a>
               <a href={tabHref('profile')} onClick={(event) => navigateTabLink(event, 'profile', navigateToTab)} className={activeTab === 'profile' || activeTab === 'profile_setup' ? 'app-brand-link active' : 'app-brand-link'}>Profile</a>
             </div>
           </div>
@@ -6918,28 +7048,13 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
         </div>
       )}
 
-      {tradeNotification && (
-        <div className="trade-notification-banner" role="status" aria-live="polite">
-          <div>
-            <strong>Trade request received</strong>
-            <p>{tradeNotification.message}</p>
-          </div>
-          <div className="trade-notification-actions">
-            <button
-              className="primary small"
-              type="button"
-              onClick={() => {
-                setTradeNotification(null)
-                navigateToTab('inbox')
-                setOfferStatusFilter('active')
-              }}
-            >
-              View
-            </button>
-            <button className="ghost small" type="button" onClick={() => setTradeNotification(null)}>Dismiss</button>
-          </div>
-        </div>
-      )}
+      {!appAlert && !shippingPurchaseDialog && <ActivityBanner banner={activityBanners[0]} count={activityBanners.length} onDismiss={() => setActivityBanners(dismissActivityBanner)} onView={() => { const banner = activityBanners[0]; setActivityBanners(dismissActivityBanner); if (banner?.notification) openNotificationAction(banner.notification); else if (banner?.action) navigateToTab(banner.action); }} />}
+
+      {shippingPurchaseDialog && <ShippingPurchaseDialog quote={shippingPurchaseDialog.quote} replacement={shippingPurchaseDialog.replacement} onDecision={confirmed => {
+        const resolve = shippingPurchaseDialog.resolve
+        setShippingPurchaseDialog(null)
+        resolve(confirmed)
+      }} />}
 
       {appAlert && (
         <div className="app-alert-overlay" role="presentation" onClick={() => {
@@ -7122,10 +7237,6 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           setProfileQuiz((p) => ({
                             ...p,
                             gender: nextGender,
-                            dresses_size: nextGender === 'male' ? [] : p.dresses_size,
-                            category_preferences: nextGender === 'male'
-                              ? p.category_preferences.filter((x) => x !== 'Dresses')
-                              : p.category_preferences,
                           }))
                         }}
                       >
@@ -7479,13 +7590,14 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
               <>
               <div className="profile-settings-layout">
                 <aside className="profile-nav" style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 10, alignSelf: 'start' }}>
-                  <button className={profileSection === 'general' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setProfileSection('general')}>General</button>
-                  {clerkEnabled && <button className={profileSection === 'security' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setProfileSection('security')}>Login & Security</button>}
-                  <button className={profileSection === 'style' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setProfileSection('style')}>Style Preferences</button>
-                  <button className={profileSection === 'subscription' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setProfileSection('subscription')}>Subscription</button>
-                  <button className={profileSection === 'shipping' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => setProfileSection('shipping')}>Shipping</button>
+                  <button className={profileSection === 'general' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('general')}>Account</button>
+                  {clerkEnabled && <button className={profileSection === 'security' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('security')}>Security</button>}
+                  <button className={profileSection === 'style' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('style')}>Style</button>
+                  <button className={profileSection === 'subscription' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('subscription')}>Subscription</button>
+                  <button className={profileSection === 'shipping' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('shipping')}>Shipping</button>
                 </aside>
 	                <div>
+                  <h4>{PROFILE_SECTION_INFO[profileSection]?.[0]}</h4><p className="tiny-note">{PROFILE_SECTION_INFO[profileSection]?.[1]}</p>
                   {profileHydrationError && <p className="error-text">{profileHydrationError}</p>}
                   {profileSection === 'general' && <EmailUpdatesPreference apiBaseUrl={apiBaseUrl}
                     apiKey={apiKey} clerkEnabled={clerkEnabled} getBearerToken={getBearerToken} />}
@@ -7515,23 +7627,24 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       <small>Your public @handle on listings. Letters, numbers, and underscores only.</small>
                     </label>
                       <label>
-                        <span>Email</span>
+                        <span>Contact email</span>
                         <input
                           type="email"
                           value={profileQuiz.email || ''}
                           onChange={(e) => setProfileQuiz((p) => ({ ...p, email: e.target.value }))}
                           placeholder="email@example.com"
-                        />
+                        /><small>For account communications. Your verified sign-in email is managed separately in Security.</small>
                       </label>
                       <label>
-                        <span>Phone</span>
+                        <span>Phone (optional)</span>
                         <input
                           type="tel"
                           value={profileQuiz.shipping_phone || ''}
                           onChange={(e) => setProfileQuiz((p) => ({ ...p, shipping_phone: e.target.value }))}
                           placeholder="Phone number"
-                        />
+                        /><small>Used to contact you about shipping.</small>
                       </label>
+                      <label><span>Birthday</span><input type="date" value={profileQuiz.birthday||''} onChange={e=>setProfileQuiz(p=>({...p,birthday:e.target.value}))}/><small>Used to confirm you are at least 18. Not shown on listings.</small></label>
                     </div>
                   )}
                   {profileSection === 'security' && clerkEnabled && (
@@ -7586,10 +7699,6 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                               setProfileQuiz((p) => ({
                                 ...p,
                                 gender: nextGender,
-                                dresses_size: nextGender === 'male' ? [] : p.dresses_size,
-                                category_preferences: nextGender === 'male'
-                                  ? p.category_preferences.filter((x) => x !== 'Dresses')
-                                  : p.category_preferences,
                               }))
                             }}
                           >
@@ -7599,100 +7708,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                             <option value="other">Other</option>
                           </select>
                         </label>
-                        <div>
-                          <span className="tiny-note">Tops Size (multi-select)</span>
-                          <div className="tag-row" style={{ marginTop: 6 }}>
-                            {profileApparelSizeOptions.map((s) => {
-                              const selected = Array.isArray(profileQuiz.tops_size) && profileQuiz.tops_size.includes(s)
-                              return (
-                                <button
-                                  key={`tops-${s}`}
-                                  type="button"
-                                  className={selected ? 'pill' : 'ghost small'}
-                                  onClick={() => setProfileQuiz((p) => ({
-                                    ...p,
-                                    tops_size: selected
-                                      ? p.tops_size.filter((x) => x !== s)
-                                      : [...p.tops_size, s],
-                                  }))}
-                                >
-                                  {s}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
-                        {normalizedProfileGender !== 'male' && (
-                          <div>
-                            <span className="tiny-note">Dresses Size (multi-select)</span>
-                            <div className="tag-row" style={{ marginTop: 6 }}>
-                              {profileApparelSizeOptions.map((s) => {
-                                const selected = Array.isArray(profileQuiz.dresses_size) && profileQuiz.dresses_size.includes(s)
-                                return (
-                                  <button
-                                    key={`dresses-${s}`}
-                                    type="button"
-                                    className={selected ? 'pill' : 'ghost small'}
-                                    onClick={() => setProfileQuiz((p) => ({
-                                      ...p,
-                                      dresses_size: selected
-                                        ? p.dresses_size.filter((x) => x !== s)
-                                        : [...p.dresses_size, s],
-                                    }))}
-                                  >
-                                    {s}
-                                  </button>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        )}
-                        <div>
-                          <span className="tiny-note">Bottoms Size (multi-select)</span>
-                          <div className="tag-row" style={{ marginTop: 6 }}>
-                            {profileApparelSizeOptions.map((s) => {
-                              const selected = Array.isArray(profileQuiz.bottoms_size) && profileQuiz.bottoms_size.includes(s)
-                              return (
-                                <button
-                                  key={`bottoms-${s}`}
-                                  type="button"
-                                  className={selected ? 'pill' : 'ghost small'}
-                                  onClick={() => setProfileQuiz((p) => ({
-                                    ...p,
-                                    bottoms_size: selected
-                                      ? p.bottoms_size.filter((x) => x !== s)
-                                      : [...p.bottoms_size, s],
-                                  }))}
-                                >
-                                  {s}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
-                        <div>
-                          <span className="tiny-note">Shoes Size (multi-select)</span>
-                          <div className="tag-row" style={{ marginTop: 6 }}>
-                            {profileShoeSizeOptions.map((s) => {
-                              const selected = Array.isArray(profileQuiz.shoes_size) && profileQuiz.shoes_size.includes(s)
-                              return (
-                                <button
-                                  key={`shoes-${s}`}
-                                  type="button"
-                                  className={selected ? 'pill' : 'ghost small'}
-                                  onClick={() => setProfileQuiz((p) => ({
-                                    ...p,
-                                    shoes_size: selected
-                                      ? p.shoes_size.filter((x) => x !== s)
-                                      : [...p.shoes_size, s],
-                                  }))}
-                                >
-                                  {s}
-                                </button>
-                              )
-                            })}
-                          </div>
-                        </div>
+                        <ProfileSizeSelect label="Tops sizes" options={profileApparelSizeOptions} value={profileQuiz.tops_size} onChange={value=>setProfileQuiz(p=>({...p,tops_size:value}))} />
+                        <ProfileSizeSelect label="Dress sizes" options={profileApparelSizeOptions} value={profileQuiz.dresses_size} onChange={value=>setProfileQuiz(p=>({...p,dresses_size:value}))} />
+                        <ProfileSizeSelect label="Bottoms sizes" options={profileApparelSizeOptions} value={profileQuiz.bottoms_size} onChange={value=>setProfileQuiz(p=>({...p,bottoms_size:value}))} />
+                        <ProfileSizeSelect label="Shoe sizes (US)" options={profileShoeSizeOptions} value={profileQuiz.shoes_size} onChange={value=>setProfileQuiz(p=>({...p,shoes_size:value}))} />
                       </div>
                       <div style={{ marginTop: 10 }}>
                         <span className="tiny-note">Category Preferences</span>
@@ -7717,11 +7736,13 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           })}
                         </div>
                       </div>
+                      {[['style_descriptors','Describe your style — choose up to 3',STYLE_DESCRIPTOR_OPTIONS,3],['jouft_goals','Your goals — choose up to 2',JOUFT_GOAL_OPTIONS,2]].map(([field,label,options,max])=><fieldset key={field}><legend>{label}</legend><div className="tag-row">{options.map(option=>{const value=typeof option==='string'?option:option.value;return <button key={value} type="button" aria-pressed={(profileQuiz[field]||[]).includes(value)} className={(profileQuiz[field]||[]).includes(value)?'pill':'ghost small'} onClick={()=>toggleProfileArrayField(field,value,max)}>{value}</button>})}</div></fieldset>)}
                     </div>
                   )}
                   {profileSection === 'subscription' && (
                     <div style={{ marginTop: 4 }}>
                       <p className="eyebrow" style={{ marginBottom: 8 }}>Subscription</p>
+                      <div className="profile-plan-summary"><strong>Current plan: {SUBSCRIPTION_PLANS.find(plan=>plan.id===normalizeSelectableSubscriptionPlanId(lastLoadedProfileQuizRef.current?.subscription_plan))?.name||'Free'}</strong><p>{titleCase(profileQuiz.subscription_status||'free')} · {SUBSCRIPTION_PLANS.find(plan=>plan.id===normalizeSelectableSubscriptionPlanId(lastLoadedProfileQuizRef.current?.subscription_plan))?.description||'3 listings per month'}</p>{profileQuiz.subscription_renewal_date&&<p>Next billing date: {new Date(profileQuiz.subscription_renewal_date).toLocaleDateString()}</p>}</div>
                       {clerkEnabled && <TrialInvitations apiBaseUrl={apiBaseUrl} getToken={getBearerToken} onChanged={() => window.location.reload()} />}
                       <div className="billing-cycle-toggle">
                         <button
@@ -7837,6 +7858,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                               value={selectedSubscriptionPaymentMethodId}
                               onChange={(e) => {
                                 setSubscriptionSelectionDirty(true)
+                                if(profilePaymentBeforeEditRef.current===null)profilePaymentBeforeEditRef.current=selectedSubscriptionPaymentMethodId
                                 setSelectedSubscriptionPaymentMethodId(e.target.value)
                               }}
                             >
@@ -7887,6 +7909,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                     type="button"
                                     onClick={() => {
                                       setSubscriptionSelectionDirty(true)
+                                      if(profilePaymentBeforeEditRef.current===null)profilePaymentBeforeEditRef.current=selectedSubscriptionPaymentMethodId
                                       setSelectedSubscriptionPaymentMethodId(method.payment_method_id)
                                     }}
                                   >
@@ -7965,7 +7988,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       <p>{SHIPPING_REGION_NOTICE}</p><div className="shipping-address-head">
                         <p className="eyebrow" style={{ marginBottom: 8 }}>Shipping Addresses</p>
                         <div className="button-row" style={{ marginTop: 0 }}>
-                          <button className="ghost small" type="button" onClick={addShippingAddress}>Add Address</button>
+                          <button className="ghost small" type="button" onClick={() => {shippingEditBackupRef.current=profileQuiz.shipping_addresses;addShippingAddress();setShippingEditOpen(true)}}>Add Address</button>
                           <button className="ghost small" type="button" onClick={removeActiveShippingAddress} disabled={shippingAddresses.length <= 1}>Remove Selected</button>
                         </div>
                       </div>
@@ -7985,6 +8008,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           </button>
                         ))}
                       </div>
+                      {!shippingEditOpen ? <div className="profile-address-summary"><p>{[activeShippingAddress.full_name,activeShippingAddress.address_line1,activeShippingAddress.address_line2,[activeShippingAddress.city,activeShippingAddress.state,activeShippingAddress.postal_code].filter(Boolean).join(' '),activeShippingAddress.country].filter(Boolean).join(', ') || 'No address added yet'}</p><span>{safeActiveShippingAddressIdx===0?'Default address':''}</span>{safeActiveShippingAddressIdx>0&&<button type="button" className="ghost small" onClick={()=>{setProfileQuiz(p=>{const list=normalizeShippingAddresses(p.shipping_addresses,p);const [selected]=list.splice(safeActiveShippingAddressIdx,1);return {...p,shipping_addresses:[selected,...list].map((address,index)=>({...address,is_default:index===0}))}});setActiveShippingAddressIdx(0)}}>Set default</button>}<button type="button" className="ghost small" onClick={()=>{shippingEditBackupRef.current=profileQuiz.shipping_addresses;setShippingEditOpen(true)}}>Edit address</button></div> : <>
                       <div className="field-grid">
                         <label>
                           <span>Address Label</span>
@@ -8051,6 +8075,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           <select value={activeShippingAddress?.country || 'US'} onChange={(e) => updateActiveShippingAddress({ country: e.target.value })}>{activeShippingAddress?.country && activeShippingAddress?.country !== 'US' && <option value={activeShippingAddress?.country} disabled>Unsupported country — select United States</option>}<option value="US">United States</option></select>
                         </label>
                       </div>
+                      <div className="button-row"><button type="button" className="ghost small" onClick={()=>{if(shippingEditBackupRef.current)setProfileQuiz(p=>({...p,shipping_addresses:shippingEditBackupRef.current}));setShippingEditOpen(false);setProfileSaveMsg('')}}>Cancel edit</button></div></>}
                     </div>
                   )}
                 </div>
@@ -8062,6 +8087,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                   onClick={async () => {
                     setProfileSaveMsg('')
                     setProfileHydrationError('')
+                    setShippingEditOpen(false)
+                    setSubscriptionSelectionDirty(false)
+                    if(profilePaymentBeforeEditRef.current!==null){setSelectedSubscriptionPaymentMethodId(profilePaymentBeforeEditRef.current);profilePaymentBeforeEditRef.current=null}
                     try {
                       profileSetupDirtyRef.current = false
                       await loadProfileQuizIntoState({ force: true })
@@ -8075,12 +8103,15 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                 <button
                   className={profileSection === 'subscription' && subscriptionSelectionIsCurrent ? 'primary disabled' : 'primary'}
                   type="button"
-                  disabled={profileSection === 'subscription' && subscriptionSelectionIsCurrent}
+                  disabled={profileSaving || (profileSection === 'subscription' && subscriptionSelectionIsCurrent)}
                   onClick={async () => {
+                    setProfileSaving(true)
+                    setProfileSaveMsg('Saving…')
                     try {
                       if (profileSection === 'subscription') {
                         const activated = await activateSelectedSubscription()
                         if (activated) {
+                          profilePaymentBeforeEditRef.current=null
                           await reloadProfileTabAfterSuccess('Subscription active.')
                           setAppAlert({
                             title: selectedSubscriptionPlanIsPaid ? 'Subscription Active' : 'Free Plan Active',
@@ -8092,24 +8123,25 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         }
                       } else {
                         await saveProfileQuiz()
-                        await reloadProfileTabAfterSuccess('Profile saved.', { navigateToProfileTab: true })
+                        setShippingEditOpen(false)
+                        await reloadProfileTabAfterSuccess(profileSection==='style'?'Preferences saved.':profileSection==='shipping'?'Shipping addresses saved.':'Account saved.')
                       }
                     } catch (err) {
                       if (profileSection === 'subscription') {
-                        setProfileSection('payments')
+                        setProfileSection('subscription')
                         setPaymentLoadError(err.message || 'Payment was not processed. Please update your payment details.')
                       }
                       setProfileSaveMsg(err.message || 'Failed to save profile.')
-                    }
+                    } finally { setProfileSaving(false) }
                   }}
                 >
-                  {profileSection === 'subscription'
+                  {profileSaving ? 'Saving…' : profileSection === 'subscription'
                     ? (subscriptionSelectionIsCurrent
                       ? 'Subscription Active'
                       : (hasActiveSubscription ? 'Update Subscription' : (selectedSubscriptionPlanIsPaid ? 'Activate Subscription' : 'Use Free Plan')))
-                    : 'Save Profile'}
+                    : profileSection==='style'?'Save preferences':profileSection==='shipping'?'Save addresses':'Save account'}
                 </button>
-                {profileSaveMsg && <span className="tiny-note">{profileSaveMsg}</span>}
+                <span className="tiny-note" role="status">{profileSaveMsg || (profileHasChanges()?'Unsaved changes':'Your saved settings')}</span>
               </div>}
               </>
               )}
@@ -8131,7 +8163,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     onClick={() => navigateBack('portfolio')}
                     disabled={analysisLoading || createListingBusy}
                   >
-                    Back to Closet
+                    Back to My Closet
                   </button>
                 </div>
               </div>
@@ -8251,6 +8283,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           <option value="accessories">Accessories</option>
                         </select>
                       </label>
+                      <ListingSubcategorySelector category={category} value={subcategory} onChange={setSubcategory} />
                       <label>
                         <span>Your condition assessment</span>
                         <select value={userCondition} onChange={(e) => setUserCondition(e.target.value)} required>
@@ -8260,21 +8293,12 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           <option value="LikeNew">Like New</option>
                         </select>
                       </label>
-                      <label>
-                        <span>Size</span>
-                        <select value={itemSize} onChange={(e) => setItemSize(e.target.value)}>
-                          {(() => {
-                            const categoryForSize = category || modalEditingListing?.analysis?.category || modalEditingListing?.category || ''
-                            const options = sizeOptionsForCategory(categoryForSize)
-                            return (
-                              <>
-                                <option value="">{options.length ? 'Select size' : 'Select category first'}</option>
-                                {options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                              </>
-                            )
-                          })()}
-                        </select>
-                      </label>
+                      <ListingSizeSelector
+                        brand={modalEditingListing?.analysis?.brand?.name || modalEditingListing?.brand || analysisResult?.brand?.name || ''}
+                        category={category || modalEditingListing?.category || ''} subcategory={subcategory} title={itemTitle}
+                        value={itemSize} onChange={setItemSize} sizeDetails={itemSizeDetails} onSizeDetailsChange={setItemSizeDetails} fallbackOptions={sizeOptionsForCategory(category || modalEditingListing?.category)}
+                        sourceUrl={brandSizeChartUrl(modalEditingListing?.brand || analysisResult?.brand?.name, category)}
+                      />
                     </div>
 
                     <label>
@@ -8353,7 +8377,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     {modalEditingListing?.analysis && (
                       <section className="listing-edit-analysis">
                       <article className="result-card feature">
-                        <p className="eyebrow">AI Analysis</p>
+                        <p className="eyebrow">Item analysis</p>
                         <h3>{modalEditingListing.analysis.brand?.name === 'unknown' ? 'Brand unknown' : (modalEditingListing.analysis.brand?.name || 'Unknown')}</h3>
                         <div className="metric-grid">
                           <div><span>Category</span><strong>{modalEditingListing.analysis.category || 'unknown'}</strong></div>
@@ -8396,7 +8420,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     type="button"
                     onClick={() => navigateBack('portfolio')}
                   >
-                    Back to Closet
+                    Back to My Closet
                   </button>
                 </div>
               </div>
@@ -8448,7 +8472,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     <dl className="listing-review-facts">
                       <div><dt>Price</dt><dd>{money(reviewListing.estimatedValue)}</dd></div>
                       <div><dt>Condition</dt><dd>{displayConditionLabel(reviewListing.condition)}</dd></div>
-                      <div><dt>Size</dt><dd>{reviewListing.size || 'N/A'}</dd></div>
+                      <div><dt>Size</dt><dd>{listingDisplaySize(reviewListing)}</dd></div>
                     </dl>
                     <div className="listing-review-description-block">
                       <h3>Description</h3>
@@ -8473,7 +8497,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
 
           {activeTab === 'portfolio' && (
             <section className="panel">
-              <p className="eyebrow closet-toolbar-heading">Portfolio</p>
+              <p className="eyebrow closet-toolbar-heading">My Closet</p>
               <div className="closet-toolbar">
                 <div className="closet-status-filters" role="group" aria-label="Filter closet by status">
                   {[
@@ -8580,7 +8604,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           {activeTab === 'inbox' && (
             <section className="panel">
 	              <div className="panel-header">
-	                <div><p className="eyebrow">Trade Inbox</p></div>
+	                <div><p className="eyebrow">Trades</p></div>
                 <div className="market-controls">
                   <button className={offerStatusFilter === 'active' ? 'primary' : 'ghost small'} type="button" onClick={() => setOfferStatusFilter('active')}>Active</button>
                   <button className={offerStatusFilter === 'done' ? 'primary' : 'ghost small'} type="button" onClick={() => setOfferStatusFilter('done')}>Closed</button>
@@ -8590,6 +8614,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                 <div className="empty-state"><h3>No offers</h3><p>No incoming trade offers for this filter yet.</p></div>
               ) : (
                 <div className="inbox-editorial-list">
+                  {savedListingNotice && <p role="status">{savedListingNotice}</p>}
                   {incomingOffers.map((offer) => {
                     const actorSubject = resolveOfferActorSubject(offer)
                     const isSender = actorSubject && actorSubject === offer.from_subject
@@ -8607,6 +8632,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     const selectedOfferedListingId = offerAcceptedListingById[offer.offer_id]
                       || offer.selected_offered_listing_id
                       || (offeredChoices.length === 1 ? listingRecordId(offeredChoices[0]) : '')
+                    const acceptanceIssue = offer.status === 'proposed' ? tradeAcceptanceIssue(offer, offeredChoices.find(listing => listingRecordId(listing) === selectedOfferedListingId)) : null
                     const quote = shippingQuoteByOffer[offer.offer_id]
                     const offerActionBusy = offerActionBusyById[offer.offer_id] || ''
                     const targetThumbs = (Array.isArray(offer.target_listing?.images) && offer.target_listing.images.length > 0
@@ -8630,7 +8656,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         <div className="inbox-editorial-content">
                           <div className="inbox-editorial-head">
                             <p className="eyebrow">{isSender ? 'Your trade request' : 'Incoming trade request'}</p>
-                            <span className={`inbox-status-pill inbox-status-${String(offer.status || '').toLowerCase() || 'pending'}`}>{['requested', 'pending'].includes(offer.status) ? 'Awaiting selection' : offer.status === 'proposed' ? 'Awaiting sender' : offer.status === 'accepted' ? 'Confirmed' : offer.status}</span>
+                            <span className={`inbox-status-pill inbox-status-${String(offer.status || '').toLowerCase() || 'pending'}`}>{tradeOfferStatusMessage(offer, isSender, offerParticipantName(offer, isSender ? 'to' : 'from'), offerShipments)}</span>
                           </div>
                           <h3 className="inbox-editorial-title">
                             {['requested', 'pending'].includes(String(offer.status).toLowerCase())
@@ -8639,7 +8665,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                 ? (isSender ? `${offerParticipantName(offer, 'to')} selected an exchange item` : 'You selected an exchange item')
                                 : `${offer.target_listing?.title || 'Requested item'} ↔ ${offer.offered_listing?.title || 'Exchange item'}`}
                           </h3>
-                          <p className="inbox-editorial-subtitle">{offer.target_listing?.brand || 'Unknown brand'} · Size {offer.target_listing?.size || 'Not provided'} · {displayConditionLabel(offer.target_listing?.condition)} · Est. {money(offer.target_listing?.estimated_value)}</p>
+                          <p className="inbox-editorial-subtitle">{offer.target_listing?.brand || 'Unknown brand'} · Size {listingDisplaySize(offer.target_listing)} · {displayConditionLabel(offer.target_listing?.condition)} · Est. {money(offer.target_listing?.estimated_value)}</p>
                           {['requested', 'pending'].includes(String(offer.status || '').toLowerCase()) && !isSender ? (
                             <div className="button-row inbox-editorial-actions">
                               <button className="primary" type="button" onClick={() => loadProposalCandidates(offer.offer_id)} disabled={Boolean(offerActionBusy)}>
@@ -8648,6 +8674,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                               <button className="ghost" type="button" onClick={() => respondToOffer(offer.offer_id, 'declined')} disabled={Boolean(offerActionBusy)}>Decline request</button>
                             </div>
                           ) : null}
+                          {acceptanceIssue && <p className="error-text" role="alert">{acceptanceIssue}</p>}
                           {offer.status === 'proposed' && isSender ? (
                             <div className="button-row inbox-editorial-actions">
                               <label className="inbox-address-select">
@@ -8657,7 +8684,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                   {selectableAddresses.map((addr, idx) => <option key={addr.id} value={addr.id}>{addr.label?.trim() || `Address ${idx + 1}`} - {addr.city || 'City'} {addr.state || ''}</option>)}
                                 </select>
                               </label>
-                              <button className="primary" type="button" disabled={Boolean(offerActionBusy) || !selectedAddress} onClick={() => respondToOffer(offer.offer_id, 'accepted', selectedAddress, selectedOfferedListingId)}>
+                              <button className="primary" type="button" disabled={Boolean(offerActionBusy) || !selectedAddress || Boolean(acceptanceIssue)} onClick={() => respondToOffer(offer.offer_id, 'accepted', selectedAddress, selectedOfferedListingId)}>
                                 {offerActionBusy === 'accepted' ? 'Accepting...' : 'Accept Proposal'}
                               </button>
                               <button className="ghost" type="button" onClick={() => respondToOffer(offer.offer_id, 'declined')} disabled={Boolean(offerActionBusy)}>Decline</button>
@@ -8708,7 +8735,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                 <button
                                   className="ghost small"
                                   type="button"
-                                  disabled={!hasLoadedShipments}
+                                  disabled={!hasLoadedShipments || Boolean(shippingPurchaseBusyOffer)}
                                   onClick={async () => {
                                     try {
                                       if (hasShippingLabel) {
@@ -8721,7 +8748,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                     }
                                   }}
                                 >
-                                  {!hasLoadedShipments ? 'Loading shipping labels…' : hasShippingLabel ? 'Reload label status' : 'Get shipping label'}
+                                  {shippingPurchaseBusyOffer === offer.offer_id ? 'Preparing shipping label…' : !hasLoadedShipments ? 'Loading shipping labels…' : hasShippingLabel ? 'Reload label status' : 'Get shipping label'}
                                 </button>
                               </div>
                             </div>
@@ -8741,7 +8768,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           {activeTab === 'market' && (
             <section className="panel">
               <div className="panel-header marketplace-panel-header">
-	                <div><p className="eyebrow">Marketplace</p></div>
+	                <div className="marketplace-heading-with-help"><p className="eyebrow">Marketplace</p><details className="market-matching-help"><summary>How matching works</summary><p>{MATCHING_EXPLANATION}</p></details></div>
 	                <div className="market-controls">
 	                  <div className="market-filter" role="group" aria-label="Marketplace listing filter">
 	                    <button className={marketFilter === 'all' ? 'primary small' : 'ghost small'} type="button" aria-pressed={marketFilter === 'all'} onClick={() => { setMarketFilter('all'); setSelectedMarketListingIndex(null) }}>All</button>
@@ -8750,6 +8777,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
 	                  <input value={marketSearch} onChange={(e) => setMarketSearch(e.target.value)} placeholder="Search brand, category, city, style..." />
 	                </div>
               </div>
+              {!marketSearch.trim() && marketFilter === 'all' && renderMarketplaceGuidance()}
               <div className="market-layout">
                 {marketListingsLoading ? (
                   <div className="empty-state loading-state" role="status" aria-live="polite">
@@ -8913,7 +8941,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           {marketListingsPageLoading ? <><span className="loading-dot" aria-hidden="true" /><span>Loading listings...</span></> : null}
                         </div>
                       </>
-                    ) : marketFilter === 'liked' ? (
+                    ) : marketFilter === 'liked' && !marketSearch.trim() ? (
                       <>
                         <h3>No liked marketplace listings</h3>
                         <p>Use the heart on a marketplace listing to save it here.</p>
@@ -8921,18 +8949,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       </>
                     ) : (
                       <>
-                        <h3>No matched marketplace listings yet</h3>
-                        {hasThreeActiveListings && !marketSearch.trim() ? (
-                          <>
-                            <p>Expand your style preferences to see more items in your Marketplace.</p>
-                            <button className="primary" type="button" onClick={() => { setProfileSection('style'); navigateToTab('profile') }}>Update Style Preferences</button>
-                          </>
-                        ) : (
-                          <>
-                            <p>Create or publish a closet listing to see marketplace items that match your closet.</p>
-                            <button className="primary" type="button" onClick={openCreateListingFromCloset}>Create Listing</button>
-                          </>
-                        )}
+                        <h3>{marketplaceEmptyMessage(marketSearch, marketFilter).title}</h3>
+                        {marketSearch.trim() ? <><p>{marketplaceEmptyMessage(marketSearch, marketFilter).message}</p><button type="button" className="primary" onClick={() => marketplaceGuidanceAction('search')}>Clear search</button></> : marketGuidance?.reasons?.length ? <p>New matches appear as listings and preferences change.</p> : <><p>{marketplaceEmptyMessage('', 'all').message}</p><button className="primary" type="button" onClick={() => marketplaceGuidanceAction('closet')}>View My Closet</button></>}
                       </>
                     )}
                   </div>
@@ -9329,7 +9347,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
         </aside>
       )}
 
-      {activeTab === 'sender_items' && !incomingOffers.find((offer) => offer.offer_id === proposalBrowserOfferId) && <section className="trade-picker-page"><button className="ghost" onClick={() => navigateBack('inbox')}>Back to inbox</button><p role="status">{proposalBrowserError || 'Loading trade request…'}</p></section>}
+      {activeTab === 'sender_items' && !incomingOffers.find((offer) => offer.offer_id === proposalBrowserOfferId) && <section className="trade-picker-page"><button className="ghost" onClick={() => navigateBack('inbox')}>Back to Trades</button><p role="status">{proposalBrowserError || 'Loading trade request…'}</p></section>}
       {activeTab === 'sender_items' && proposalBrowserOfferId && incomingOffers.find((offer) => offer.offer_id === proposalBrowserOfferId) && <TradeItemPicker
         offer={incomingOffers.find((offer) => offer.offer_id === proposalBrowserOfferId)}
         items={proposalCandidatesByOffer[proposalBrowserOfferId] || []}
@@ -9592,7 +9610,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
             </div>
             <p className="tiny-note listing-modal-note">
               {createListingStep === 1
-                ? 'Step 1 of 2: Upload photos. Gemini will identify the category and photo types.'
+                ? 'Step 1 of 2: Upload photos. We’ll identify your item and check its photos.'
                 : 'Step 2 of 2: Confirm the category, condition, and size.'}
             </p>
             {createListingBusy && <p className="ok-text">Uploading photos and creating listing...</p>}
@@ -9634,6 +9652,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                   <option value="accessories">Accessories</option>
                 </select>
               </label>
+              <ListingSubcategorySelector category={category} value={subcategory} onChange={setSubcategory} />
               <label className="listing-modal-field">
                 <span>Your condition assessment</span>
                 <select value={userCondition} onChange={(e) => setUserCondition(e.target.value)} required>
@@ -9643,20 +9662,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                   <option value="LikeNew">Like New</option>
                 </select>
               </label>
-              <label>
-                <span>Size</span>
-                <select value={itemSize} onChange={(e) => setItemSize(e.target.value)}>
-                  {(() => {
-                    const options = sizeOptionsForCategory(category)
-                    return (
-                      <>
-                        <option value="">{options.length ? 'Select size' : 'Select category first'}</option>
-                        {options.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-                      </>
-                    )
-                  })()}
-                </select>
-              </label>
+              <ListingSizeSelector brand={analysisResult?.brand?.name || ''} category={category} subcategory={subcategory} title={itemTitle} value={itemSize} onChange={setItemSize} sizeDetails={itemSizeDetails} onSizeDetailsChange={setItemSizeDetails} fallbackOptions={sizeOptionsForCategory(category)} sourceUrl={brandSizeChartUrl(analysisResult?.brand?.name, category)} />
               </>}
             </div>}
 
@@ -10105,7 +10111,7 @@ function ListingCard({ item, own = false, onEditDraft = null, onReviewListing = 
   const brandLabel = String(item.brand || '').trim() || 'Unknown brand'
   const conditionLabel = displayConditionLabel(item.condition)
   const cityLabel = String(item.city || '').trim() || 'Unknown city'
-  const sizeLabel = String(item.size || '').trim() || 'N/A'
+  const sizeLabel = listingDisplaySize(item)
   const isEditorial = editorialStyle || (marketplaceCompact && !own)
   const isDetailClickable = typeof onOpenDetails === 'function' && !cardDisabled
   const showLikeButton = !own && !isOwnListing && typeof onToggleLike === 'function'

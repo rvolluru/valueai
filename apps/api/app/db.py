@@ -14,6 +14,9 @@ from pathlib import PurePosixPath
 from urllib.parse import urlparse
 
 
+_SUBCATEGORY_UNSET = object()
+_SIZE_DETAILS_UNSET = object()
+
 VALID_LISTING_CONDITIONS = frozenset({"NewWithTags", "New", "LikeNew"})
 
 
@@ -848,7 +851,7 @@ class Database:
     def get_listing_by_id(self, listing_id: str) -> dict | None:
         query = (
             f"SELECT listing_id, owner_subject, owner_name, title, mode, category, brand, condition, "
-            f"size, estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, COALESCE(updated_at, created_at) AS updated_at "
+            f"size, estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, COALESCE(updated_at, created_at) AS updated_at, subcategory, size_details_json "
             f"FROM listings WHERE listing_id = {self.param} LIMIT 1"
         )
         if self._sqlite_conn is not None:
@@ -938,7 +941,7 @@ class Database:
         placeholders = ", ".join([self.param] * len(unique_ids))
         query = (
             f"SELECT listing_id, owner_subject, owner_name, title, mode, category, brand, condition, "
-            f"size, estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, COALESCE(updated_at, created_at) AS updated_at "
+            f"size, estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, COALESCE(updated_at, created_at) AS updated_at, subcategory, size_details_json "
             f"FROM listings WHERE listing_id IN ({placeholders})"
         )
         params = tuple(unique_ids)
@@ -2037,7 +2040,7 @@ class Database:
 
     def get_listing_by_source_item_id(self, item_id: str) -> dict | None:
         row = self.fetchone(
-            f"SELECT listing_id, owner_subject, owner_name, title, mode, category, brand, condition, size, estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, COALESCE(updated_at, created_at) AS updated_at FROM listings WHERE source_item_id = {self.param} ORDER BY updated_at DESC LIMIT 1",
+            f"SELECT listing_id, owner_subject, owner_name, title, mode, category, brand, condition, size, estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, COALESCE(updated_at, created_at) AS updated_at, subcategory, size_details_json FROM listings WHERE source_item_id = {self.param} ORDER BY updated_at DESC LIMIT 1",
             (item_id,),
         )
         if row:
@@ -2783,7 +2786,14 @@ class Database:
         analysis: dict | None,
         status: str,
         _commit: bool = True,
+        subcategory: str | None = None,
+        size_details: dict | None = None,
     ) -> str:
+        from .listing_subcategories import validate_subcategory, analysis_subcategory
+        subcategory = validate_subcategory(category, subcategory) or analysis_subcategory(category, analysis)
+        if size_details is not None:
+            from .listing_sizes import resolve_size_details
+            size, size_details = resolve_size_details(brand=brand, category=category, subcategory=subcategory, title=title, details=size_details)
         condition = validate_listing_condition(condition)
         created_at = utc_now_iso()
         updated_at = created_at
@@ -2795,9 +2805,9 @@ class Database:
         self.execute(
             f"""INSERT INTO listings
             (listing_id, owner_subject, owner_name, title, mode, category, brand, condition, size,
-             estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, updated_at)
+             estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, updated_at, subcategory, size_details_json)
             VALUES ({self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param},
-                    {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param})""",
+                    {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param}, {self.param})""",
             (
                 listing_id,
                 owner_subject,
@@ -2820,6 +2830,8 @@ class Database:
                 status,
                 created_at,
                 updated_at,
+                subcategory,
+                json.dumps(size_details) if size_details is not None else None,
             ),
         )
         if _commit:
@@ -2850,7 +2862,7 @@ class Database:
         params.extend([limit, offset])
         query = (
             f"SELECT listing_id, owner_subject, owner_name, title, mode, category, brand, condition, "
-            f"size, estimated_value, city, {image_select}, {images_select}, description, wants, tags_json, source_item_id, {analysis_select}, status, created_at, COALESCE(updated_at, created_at) AS updated_at "
+            f"size, estimated_value, city, {image_select}, {images_select}, description, wants, tags_json, source_item_id, {analysis_select}, status, created_at, COALESCE(updated_at, created_at) AS updated_at, subcategory, size_details_json "
             f"FROM listings {where_clause} ORDER BY created_at DESC LIMIT {self.param} OFFSET {self.param}"
         )
         rows = self.fetchall(query, tuple(params))
@@ -2871,7 +2883,7 @@ class Database:
         params.extend([limit, offset])
         query = (
             f"SELECT listing_id, owner_subject, owner_name, title, mode, category, brand, condition, "
-            f"size, estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, COALESCE(updated_at, created_at) AS updated_at "
+            f"size, estimated_value, city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, COALESCE(updated_at, created_at) AS updated_at, subcategory, size_details_json "
             f"FROM listings WHERE owner_subject = {self.param}{archive_clause}{search_clause} ORDER BY created_at DESC LIMIT {self.param} OFFSET {self.param}"
         )
         rows = self.fetchall(query, tuple(params))
@@ -2898,9 +2910,28 @@ class Database:
         source_item_id: str | None,
         analysis: dict | None,
         status: str,
+        subcategory=_SUBCATEGORY_UNSET,
+        size_details=_SIZE_DETAILS_UNSET,
         expected_updated_at: str | None = None,
         expected_analysis_job_id: str | None = None,
     ) -> bool:
+        from .listing_subcategories import validate_subcategory, analysis_subcategory
+        if subcategory is _SUBCATEGORY_UNSET:
+            previous = self.get_listing_by_id(listing_id) or {}
+            subcategory = (previous.get('subcategory') if previous.get('category') == category else None) or analysis_subcategory(category, analysis)
+        subcategory = validate_subcategory(category, subcategory)
+        from .listing_sizes import resolve_size_details
+        if size_details is _SIZE_DETAILS_UNSET:
+            previous = self.get_listing_by_id(listing_id) or {}
+            size_details = previous.get('size_details') if previous.get('size') == size else None
+            if size_details:
+                try:
+                    size, size_details = resolve_size_details(brand=brand, category=category, subcategory=subcategory, title=title, details=size_details)
+                except ValueError:
+                    size, size_details = resolve_size_details(brand=brand, category=category, subcategory=subcategory, title=title,
+                        details={**size_details, 'chart_id': None})
+        elif size_details is not None:
+            size, size_details = resolve_size_details(brand=brand, category=category, subcategory=subcategory, title=title, details=size_details)
         condition = validate_listing_condition(condition)
         updated_at = utc_now_iso()
         image, images = self._canonical_listing_images(
@@ -2912,9 +2943,11 @@ class Database:
             SET title = {self.param},
                 mode = {self.param},
                 category = {self.param},
+                subcategory = {self.param},
                 brand = {self.param},
                 condition = {self.param},
                 size = {self.param},
+                size_details_json = {self.param},
                 estimated_value = {self.param},
                 city = {self.param},
                 image = {self.param},
@@ -2931,9 +2964,11 @@ class Database:
             title,
             mode,
             category,
+            subcategory,
             brand,
             condition,
             size,
+            json.dumps(size_details) if size_details is not None else None,
             float(estimated_value),
             city,
             image,
@@ -3070,7 +3105,7 @@ class Database:
             if self._sqlite_conn is not None:
                 self.execute("BEGIN IMMEDIATE")
             columns = ("listing_id, owner_subject, owner_name, title, mode, category, brand, condition, size, estimated_value, "
-                       "city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, updated_at")
+                       "city, image, images_json, description, wants, tags_json, source_item_id, analysis_json, status, created_at, updated_at, subcategory, size_details_json")
             row = self.fetchone(f"SELECT {columns} FROM listings WHERE listing_id={self.param} AND owner_subject={self.param}" +
                                 (" FOR UPDATE" if self._pg is not None else ""), (listing_id, owner_subject))
             if not row:
@@ -3081,10 +3116,28 @@ class Database:
             if not fields:
                 self.commit()
                 return False
-            allowed = {"title", "brand", "category", "condition", "size", "estimated_value", "source_item_id",
+            allowed = {"title", "brand", "category", "subcategory", "condition", "size", "estimated_value", "source_item_id",
                        "description", "status", "analysis_json", "images_json", "image", "tags_json"}
             if not set(fields) <= allowed:
                 raise ValueError("Invalid pipeline result field")
+            from .listing_subcategories import normalize_subcategory, analysis_subcategory
+            category = fields.get('category', current['category'])
+            if 'subcategory' in fields:
+                fields['subcategory'] = normalize_subcategory(category, fields['subcategory'])
+            else:
+                analysis = json.loads(fields['analysis_json']) if fields.get('analysis_json') else current.get('analysis')
+                fields['subcategory'] = (normalize_subcategory(category, current.get('subcategory')) if category == current['category'] else None) or analysis_subcategory(category, analysis)
+            if current.get('size_details'):
+                from .listing_sizes import resolve_size_details
+                details = current['size_details']
+                context = dict(brand=fields.get('brand',current['brand']),category=category,
+                    subcategory=fields['subcategory'],title=fields.get('title',current['title']))
+                try:
+                    normalized_size, details = resolve_size_details(**context,details=details)
+                except ValueError:
+                    normalized_size, details = resolve_size_details(**context,details={**details,'chart_id':None})
+                fields['size'] = normalized_size
+                fields['size_details_json'] = json.dumps(details)
             fields["updated_at"] = utc_now_iso()
             assignments = ', '.join(f'{key}={self.param}' for key in fields)
             self.execute(f"UPDATE listings SET {assignments} WHERE listing_id={self.param} AND owner_subject={self.param}",
@@ -3508,8 +3561,10 @@ class Database:
                 "status",
                 "created_at",
                 "updated_at",
+                "subcategory",
+                "size_details_json",
             ]
-            data = {k: row[idx] for idx, k in enumerate(keys)}
+            data = {k: row[idx] for idx, k in enumerate(keys) if idx < len(row)}
         source_item_id = data.get("source_item_id")
         image = self._canonical_listing_image_url(data["image"], source_item_id)
 
@@ -3613,6 +3668,10 @@ class Database:
         for entry in safe_listed_images:
             entry["is_hero"] = bool(image and entry.get("d_img") == image)
 
+        try:
+            size_details = json.loads(data.get('size_details_json') or 'null')
+        except (ValueError, TypeError):
+            size_details = None
         return {
             "listing_id": data["listing_id"],
             "owner_subject": data["owner_subject"],
@@ -3620,9 +3679,11 @@ class Database:
             "title": data["title"],
             "mode": "trade",
             "category": data["category"],
+            "subcategory": data.get("subcategory"),
             "brand": data["brand"],
             "condition": data["condition"],
             "size": data.get("size"),
+            "size_details": size_details if isinstance(size_details, dict) else None,
             "estimated_value": estimated_value,
             "city": data["city"],
             "image": image,
@@ -4852,7 +4913,7 @@ class Database:
             f"carrier, service_level, created_at, shipped_at, last_ship_reminder_at, ship_reminder_count "
             f"FROM trade_shipments "
             f"WHERE COALESCE(label_url, '') <> '' "
-            f"AND LOWER(COALESCE(status, '')) NOT IN ('shipped', 'delivered', 'cancelled')"
+            f"AND LOWER(COALESCE(status, '')) NOT IN ('delivered', 'cancelled')"
         )
         keys = [
             "shipment_id", "offer_id", "from_subject", "to_subject", "tracking_number", "label_url", "status",

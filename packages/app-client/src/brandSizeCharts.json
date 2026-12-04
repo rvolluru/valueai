@@ -1,0 +1,1911 @@
+{
+  "version": 1,
+  "charts": [
+    {
+      "id": "gucci-women-tops",
+      "brand": "Gucci",
+      "category": "clothes",
+      "subcategories": [
+        "dress",
+        "top",
+        "shirt",
+        "blouse",
+        "t_shirt",
+        "sweater",
+        "cardigan",
+        "hoodie",
+        "sweatshirt"
+      ],
+      "gender": "women",
+      "title": "Women’s dresses & tops",
+      "source": "https://www.gucci.com/us/en/st/gucci-clothing-size-chart",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "ALPHA": "XXXS",
+          "IT": "34",
+          "EU": "30",
+          "UK": "2"
+        },
+        {
+          "ALPHA": "XXS",
+          "US": "0",
+          "IT": "36",
+          "EU": "32",
+          "UK": "4"
+        },
+        {
+          "ALPHA": "XS",
+          "US": "2",
+          "IT": "38",
+          "EU": "34",
+          "UK": "6"
+        },
+        {
+          "ALPHA": "S",
+          "US": "4",
+          "IT": "40",
+          "EU": "36",
+          "UK": "8"
+        },
+        {
+          "ALPHA": "M",
+          "US": "6",
+          "IT": "42",
+          "EU": "38",
+          "UK": "10"
+        },
+        {
+          "ALPHA": "L",
+          "US": "8",
+          "IT": "44",
+          "EU": "40",
+          "UK": "12"
+        },
+        {
+          "ALPHA": "XL",
+          "US": "10",
+          "IT": "46",
+          "EU": "42",
+          "UK": "14"
+        },
+        {
+          "ALPHA": "XXL",
+          "US": "12",
+          "IT": "48",
+          "EU": "44",
+          "UK": "16"
+        }
+      ]
+    },
+    {
+      "id": "gucci-women-bottoms",
+      "brand": "Gucci",
+      "category": "clothes",
+      "subcategories": [
+        "pants",
+        "jeans",
+        "shorts",
+        "skirt"
+      ],
+      "gender": "women",
+      "title": "Women’s bottom wear",
+      "source": "https://www.gucci.com/us/en/st/gucci-clothing-size-chart",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "ALPHA": "XXXS",
+          "IT": "34",
+          "EU": "30",
+          "UK": "2",
+          "JEANS": "20"
+        },
+        {
+          "ALPHA": "XXS",
+          "US": "0",
+          "IT": "36",
+          "EU": "32",
+          "UK": "4",
+          "JEANS": "22"
+        },
+        {
+          "ALPHA": "XS",
+          "US": "2",
+          "IT": "38",
+          "EU": "34",
+          "UK": "6",
+          "JEANS": "24"
+        },
+        {
+          "ALPHA": "S",
+          "US": "4",
+          "IT": "40",
+          "EU": "36",
+          "UK": "8",
+          "JEANS": "26"
+        },
+        {
+          "ALPHA": "M",
+          "US": "6",
+          "IT": "42",
+          "EU": "38",
+          "UK": "10",
+          "JEANS": "28"
+        },
+        {
+          "ALPHA": "L",
+          "US": "8",
+          "IT": "44",
+          "EU": "40",
+          "UK": "12",
+          "JEANS": "30"
+        },
+        {
+          "ALPHA": "XL",
+          "US": "10",
+          "IT": "46",
+          "EU": "42",
+          "UK": "14",
+          "JEANS": "32"
+        },
+        {
+          "ALPHA": "XXL",
+          "US": "12",
+          "IT": "48",
+          "EU": "44",
+          "UK": "16",
+          "JEANS": "34"
+        }
+      ]
+    },
+    {
+      "id": "gucci-men-tops",
+      "brand": "Gucci",
+      "category": "clothes",
+      "subcategories": [
+        "top",
+        "shirt",
+        "t_shirt",
+        "sweater",
+        "cardigan",
+        "hoodie",
+        "sweatshirt"
+      ],
+      "gender": "men",
+      "title": "Men’s shirts & tops",
+      "source": "https://www.gucci.com/us/en/st/gucci-clothing-size-chart",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "30",
+          "IT": "40"
+        },
+        {
+          "ALPHA": "XXS",
+          "US": "32",
+          "IT": "42"
+        },
+        {
+          "ALPHA": "XS",
+          "US": "34",
+          "IT": "44"
+        },
+        {
+          "ALPHA": "S",
+          "US": "36",
+          "IT": "46"
+        },
+        {
+          "ALPHA": "M",
+          "US": "38",
+          "IT": "48"
+        },
+        {
+          "ALPHA": "L",
+          "US": "40",
+          "IT": "50"
+        },
+        {
+          "ALPHA": "XL",
+          "US": "42",
+          "IT": "52"
+        },
+        {
+          "ALPHA": "XXL",
+          "US": "44",
+          "IT": "54"
+        },
+        {
+          "ALPHA": "XXXL",
+          "US": "46",
+          "IT": "56"
+        },
+        {
+          "US": "48",
+          "IT": "58"
+        },
+        {
+          "US": "50",
+          "IT": "60"
+        }
+      ]
+    },
+    {
+      "id": "gucci-men-bottoms",
+      "brand": "Gucci",
+      "category": "clothes",
+      "subcategories": [
+        "pants",
+        "jeans",
+        "shorts",
+        "skirt"
+      ],
+      "gender": "men",
+      "title": "Men’s bottom wear",
+      "source": "https://www.gucci.com/us/en/st/gucci-clothing-size-chart",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "30",
+          "IT": "40",
+          "JEANS": "26"
+        },
+        {
+          "ALPHA": "XXS",
+          "US": "32",
+          "IT": "42",
+          "JEANS": "28"
+        },
+        {
+          "ALPHA": "XS",
+          "US": "34",
+          "IT": "44",
+          "JEANS": "30"
+        },
+        {
+          "ALPHA": "S",
+          "US": "36",
+          "IT": "46",
+          "JEANS": "32"
+        },
+        {
+          "ALPHA": "M",
+          "US": "38",
+          "IT": "48",
+          "JEANS": "34"
+        },
+        {
+          "ALPHA": "L",
+          "US": "40",
+          "IT": "50",
+          "JEANS": "36"
+        },
+        {
+          "ALPHA": "XL",
+          "US": "42",
+          "IT": "52",
+          "JEANS": "38"
+        },
+        {
+          "ALPHA": "XXL",
+          "US": "44",
+          "IT": "54",
+          "JEANS": "40"
+        },
+        {
+          "ALPHA": "XXXL",
+          "US": "46",
+          "IT": "56",
+          "JEANS": "42"
+        },
+        {
+          "US": "48",
+          "IT": "58",
+          "JEANS": "44"
+        },
+        {
+          "US": "50",
+          "IT": "60",
+          "JEANS": "46"
+        }
+      ]
+    },
+    {
+      "id": "vb-women-dresses",
+      "brand": "Veronica Beard",
+      "category": "clothes",
+      "subcategories": [
+        "dress"
+      ],
+      "gender": "women",
+      "title": "Women’s dresses",
+      "source": "https://veronicabeard.com/pages/dresses-size-guide",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00",
+          "IT": "34",
+          "FR": "32",
+          "UK": "2"
+        },
+        {
+          "US": "0",
+          "IT": "36",
+          "FR": "34",
+          "UK": "4"
+        },
+        {
+          "US": "2",
+          "IT": "38",
+          "FR": "36",
+          "UK": "6"
+        },
+        {
+          "US": "4",
+          "IT": "40",
+          "FR": "38",
+          "UK": "8"
+        },
+        {
+          "US": "6",
+          "IT": "42",
+          "FR": "40",
+          "UK": "10"
+        },
+        {
+          "US": "8",
+          "IT": "44",
+          "FR": "42",
+          "UK": "12"
+        },
+        {
+          "US": "10",
+          "IT": "46",
+          "FR": "44",
+          "UK": "14"
+        },
+        {
+          "US": "12",
+          "IT": "48",
+          "FR": "46",
+          "UK": "16"
+        },
+        {
+          "US": "14",
+          "IT": "50",
+          "FR": "48",
+          "UK": "18"
+        },
+        {
+          "US": "16",
+          "IT": "52",
+          "FR": "50",
+          "UK": "20"
+        },
+        {
+          "US": "18",
+          "IT": "54",
+          "FR": "52",
+          "UK": "22"
+        },
+        {
+          "US": "20",
+          "IT": "56",
+          "FR": "54",
+          "UK": "24"
+        },
+        {
+          "US": "22",
+          "IT": "58",
+          "FR": "56",
+          "UK": "26"
+        },
+        {
+          "US": "24",
+          "IT": "60",
+          "FR": "58",
+          "UK": "28"
+        },
+        {
+          "ALPHA": "XXS"
+        },
+        {
+          "ALPHA": "XS"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "2XL"
+        },
+        {
+          "ALPHA": "3XL"
+        }
+      ]
+    },
+    {
+      "id": "vb-women-outerwear",
+      "brand": "Veronica Beard",
+      "category": "clothes",
+      "subcategories": [
+        "jacket",
+        "coat",
+        "blazer",
+        "vest"
+      ],
+      "gender": "women",
+      "title": "Women’s jackets & outerwear",
+      "source": "https://veronicabeard.com/pages/jackets-size-guide",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00"
+        },
+        {
+          "US": "0"
+        },
+        {
+          "US": "2"
+        },
+        {
+          "US": "4"
+        },
+        {
+          "US": "6"
+        },
+        {
+          "US": "8"
+        },
+        {
+          "US": "10"
+        },
+        {
+          "US": "12"
+        },
+        {
+          "US": "14"
+        },
+        {
+          "US": "16"
+        },
+        {
+          "US": "18"
+        },
+        {
+          "US": "20"
+        },
+        {
+          "US": "22"
+        },
+        {
+          "US": "24"
+        },
+        {
+          "ALPHA": "XS",
+          "US": "0-2",
+          "UK": "6-8",
+          "EU": "32-34"
+        },
+        {
+          "ALPHA": "S",
+          "US": "4-6",
+          "UK": "8-10",
+          "EU": "36-38"
+        },
+        {
+          "ALPHA": "M",
+          "US": "8-10",
+          "UK": "12-14",
+          "EU": "40-42"
+        },
+        {
+          "ALPHA": "L",
+          "US": "12-14",
+          "UK": "16-18",
+          "EU": "44-46"
+        },
+        {
+          "ALPHA": "XL",
+          "US": "16-18",
+          "UK": "20-22",
+          "EU": "48-50"
+        }
+      ]
+    },
+    {
+      "id": "vb-women-tops",
+      "brand": "Veronica Beard",
+      "category": "clothes",
+      "subcategories": [
+        "top",
+        "shirt",
+        "blouse",
+        "t_shirt"
+      ],
+      "gender": "women",
+      "title": "Women’s tops & tees",
+      "source": "https://veronicabeard.com/pages/tops-tees-size-guide",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00",
+          "IT": "34",
+          "FR": "32",
+          "UK": "2"
+        },
+        {
+          "US": "0",
+          "IT": "36",
+          "FR": "34",
+          "UK": "4"
+        },
+        {
+          "US": "2",
+          "IT": "38",
+          "FR": "36",
+          "UK": "6"
+        },
+        {
+          "US": "4",
+          "IT": "40",
+          "FR": "38",
+          "UK": "8"
+        },
+        {
+          "US": "6",
+          "IT": "42",
+          "FR": "40",
+          "UK": "10"
+        },
+        {
+          "US": "8",
+          "IT": "44",
+          "FR": "42",
+          "UK": "12"
+        },
+        {
+          "US": "10",
+          "IT": "46",
+          "FR": "44",
+          "UK": "14"
+        },
+        {
+          "US": "12",
+          "IT": "48",
+          "FR": "46",
+          "UK": "16"
+        },
+        {
+          "US": "14",
+          "IT": "50",
+          "FR": "48",
+          "UK": "18"
+        },
+        {
+          "US": "16",
+          "IT": "52",
+          "FR": "50",
+          "UK": "20"
+        },
+        {
+          "US": "18",
+          "IT": "54",
+          "FR": "52",
+          "UK": "22"
+        },
+        {
+          "US": "20",
+          "IT": "56",
+          "FR": "54",
+          "UK": "24"
+        },
+        {
+          "US": "22",
+          "IT": "58",
+          "FR": "56",
+          "UK": "26"
+        },
+        {
+          "US": "24",
+          "IT": "60",
+          "FR": "58",
+          "UK": "28"
+        },
+        {
+          "ALPHA": "XXS"
+        },
+        {
+          "ALPHA": "XS"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "2XL"
+        },
+        {
+          "ALPHA": "3XL"
+        }
+      ]
+    },
+    {
+      "id": "vb-women-bottoms",
+      "brand": "Veronica Beard",
+      "category": "clothes",
+      "subcategories": [
+        "pants",
+        "shorts",
+        "skirt"
+      ],
+      "gender": "women",
+      "title": "Women’s pants, skirts & shorts",
+      "source": "https://veronicabeard.com/pages/pants-skirts-shorts-size-guide",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00",
+          "IT": "34",
+          "FR": "32",
+          "UK": "2"
+        },
+        {
+          "US": "0",
+          "IT": "36",
+          "FR": "34",
+          "UK": "4"
+        },
+        {
+          "US": "2",
+          "IT": "38",
+          "FR": "36",
+          "UK": "6"
+        },
+        {
+          "US": "4",
+          "IT": "40",
+          "FR": "38",
+          "UK": "8"
+        },
+        {
+          "US": "6",
+          "IT": "42",
+          "FR": "40",
+          "UK": "10"
+        },
+        {
+          "US": "8",
+          "IT": "44",
+          "FR": "42",
+          "UK": "12"
+        },
+        {
+          "US": "10",
+          "IT": "46",
+          "FR": "44",
+          "UK": "14"
+        },
+        {
+          "US": "12",
+          "IT": "48",
+          "FR": "46",
+          "UK": "16"
+        },
+        {
+          "US": "14",
+          "IT": "50",
+          "FR": "48",
+          "UK": "18"
+        },
+        {
+          "US": "16",
+          "IT": "52",
+          "FR": "50",
+          "UK": "20"
+        },
+        {
+          "US": "18",
+          "IT": "54",
+          "FR": "52",
+          "UK": "22"
+        },
+        {
+          "US": "20",
+          "IT": "56",
+          "FR": "54",
+          "UK": "24"
+        },
+        {
+          "US": "22",
+          "IT": "58",
+          "FR": "56",
+          "UK": "26"
+        },
+        {
+          "US": "24",
+          "IT": "60",
+          "FR": "58",
+          "UK": "28"
+        },
+        {
+          "ALPHA": "XXS"
+        },
+        {
+          "ALPHA": "XS"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "2XL"
+        },
+        {
+          "ALPHA": "3XL"
+        }
+      ]
+    },
+    {
+      "id": "vb-women-jeans",
+      "brand": "Veronica Beard",
+      "category": "clothes",
+      "subcategories": [
+        "jeans"
+      ],
+      "gender": "women",
+      "title": "Women’s jeans",
+      "source": "https://veronicabeard.com/pages/jeans-size-guide",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00",
+          "IT": "34",
+          "FR": "32",
+          "UK": "2",
+          "JEANS": "24"
+        },
+        {
+          "US": "0",
+          "IT": "36",
+          "FR": "34",
+          "UK": "4",
+          "JEANS": "25"
+        },
+        {
+          "US": "2",
+          "IT": "38",
+          "FR": "36",
+          "UK": "6",
+          "JEANS": "26"
+        },
+        {
+          "US": "4",
+          "IT": "40",
+          "FR": "38",
+          "UK": "8",
+          "JEANS": "27"
+        },
+        {
+          "US": "6",
+          "IT": "42",
+          "FR": "40",
+          "UK": "10",
+          "JEANS": "28"
+        },
+        {
+          "US": "8",
+          "IT": "44",
+          "FR": "42",
+          "UK": "12",
+          "JEANS": "29"
+        },
+        {
+          "US": "10",
+          "IT": "46",
+          "FR": "44",
+          "UK": "14",
+          "JEANS": "30"
+        },
+        {
+          "US": "12",
+          "IT": "48",
+          "FR": "46",
+          "UK": "16",
+          "JEANS": "31"
+        },
+        {
+          "US": "14",
+          "IT": "50",
+          "FR": "48",
+          "UK": "18",
+          "JEANS": "32"
+        },
+        {
+          "US": "16",
+          "IT": "52",
+          "FR": "50",
+          "UK": "20"
+        },
+        {
+          "US": "18",
+          "IT": "54",
+          "FR": "52",
+          "UK": "22"
+        },
+        {
+          "US": "20",
+          "IT": "56",
+          "FR": "54",
+          "UK": "24"
+        },
+        {
+          "US": "22",
+          "IT": "58",
+          "FR": "56",
+          "UK": "26"
+        },
+        {
+          "US": "24",
+          "IT": "60",
+          "FR": "58",
+          "UK": "28"
+        },
+        {
+          "ALPHA": "XXS"
+        },
+        {
+          "ALPHA": "XS"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "2XL"
+        },
+        {
+          "ALPHA": "3XL"
+        }
+      ]
+    },
+    {
+      "id": "vb-women-knitwear",
+      "brand": "Veronica Beard",
+      "category": "clothes",
+      "subcategories": [
+        "sweater",
+        "cardigan"
+      ],
+      "gender": "women",
+      "title": "Women’s sweaters",
+      "source": "https://veronicabeard.com/pages/sweaters-size-guide",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00",
+          "IT": "34",
+          "FR": "32",
+          "UK": "2"
+        },
+        {
+          "US": "0",
+          "IT": "36",
+          "FR": "34",
+          "UK": "4"
+        },
+        {
+          "US": "2",
+          "IT": "38",
+          "FR": "36",
+          "UK": "6"
+        },
+        {
+          "US": "4",
+          "IT": "40",
+          "FR": "38",
+          "UK": "8"
+        },
+        {
+          "US": "6",
+          "IT": "42",
+          "FR": "40",
+          "UK": "10"
+        },
+        {
+          "US": "8",
+          "IT": "44",
+          "FR": "42",
+          "UK": "12"
+        },
+        {
+          "US": "10",
+          "IT": "46",
+          "FR": "44",
+          "UK": "14"
+        },
+        {
+          "US": "12",
+          "IT": "48",
+          "FR": "46",
+          "UK": "16"
+        },
+        {
+          "US": "14",
+          "IT": "50",
+          "FR": "48",
+          "UK": "18"
+        },
+        {
+          "US": "16",
+          "IT": "52",
+          "FR": "50",
+          "UK": "20"
+        },
+        {
+          "US": "18",
+          "IT": "54",
+          "FR": "52",
+          "UK": "22"
+        },
+        {
+          "US": "20",
+          "IT": "56",
+          "FR": "54",
+          "UK": "24"
+        },
+        {
+          "US": "22",
+          "IT": "58",
+          "FR": "56",
+          "UK": "26"
+        },
+        {
+          "US": "24",
+          "IT": "60",
+          "FR": "58",
+          "UK": "28"
+        },
+        {
+          "ALPHA": "XXS"
+        },
+        {
+          "ALPHA": "XS"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "2XL"
+        },
+        {
+          "ALPHA": "3XL"
+        }
+      ]
+    },
+    {
+      "id": "theory-women-tops",
+      "brand": "Theory",
+      "category": "clothes",
+      "subcategories": [
+        "top",
+        "shirt",
+        "blouse",
+        "t_shirt",
+        "sweater",
+        "cardigan"
+      ],
+      "gender": "women",
+      "title": "Women’s tops",
+      "source": "https://www.theory.com/size-guide-page.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00"
+        },
+        {
+          "US": "0"
+        },
+        {
+          "US": "2"
+        },
+        {
+          "US": "4"
+        },
+        {
+          "US": "6"
+        },
+        {
+          "US": "8"
+        },
+        {
+          "US": "10"
+        },
+        {
+          "US": "12"
+        },
+        {
+          "US": "14"
+        },
+        {
+          "US": "16"
+        },
+        {
+          "US": "18"
+        },
+        {
+          "ALPHA": "P"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "XXL"
+        }
+      ]
+    },
+    {
+      "id": "theory-women-jackets",
+      "brand": "Theory",
+      "category": "clothes",
+      "subcategories": [
+        "jacket",
+        "blazer"
+      ],
+      "gender": "women",
+      "title": "Women’s jackets",
+      "source": "https://www.theory.com/size-guide-page.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00"
+        },
+        {
+          "US": "0"
+        },
+        {
+          "US": "2"
+        },
+        {
+          "US": "4"
+        },
+        {
+          "US": "6"
+        },
+        {
+          "US": "8"
+        },
+        {
+          "US": "10"
+        },
+        {
+          "US": "12"
+        },
+        {
+          "US": "14"
+        },
+        {
+          "US": "16"
+        },
+        {
+          "US": "18"
+        },
+        {
+          "ALPHA": "P"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "XXL"
+        }
+      ]
+    },
+    {
+      "id": "theory-women-dresses",
+      "brand": "Theory",
+      "category": "clothes",
+      "subcategories": [
+        "dress"
+      ],
+      "gender": "women",
+      "title": "Women’s dresses",
+      "source": "https://www.theory.com/size-guide-page.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00"
+        },
+        {
+          "US": "0"
+        },
+        {
+          "US": "2"
+        },
+        {
+          "US": "4"
+        },
+        {
+          "US": "6"
+        },
+        {
+          "US": "8"
+        },
+        {
+          "US": "10"
+        },
+        {
+          "US": "12"
+        },
+        {
+          "US": "14"
+        },
+        {
+          "US": "16"
+        },
+        {
+          "US": "18"
+        },
+        {
+          "ALPHA": "P"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "XXL"
+        }
+      ]
+    },
+    {
+      "id": "theory-women-bottoms",
+      "brand": "Theory",
+      "category": "clothes",
+      "subcategories": [
+        "pants",
+        "jeans",
+        "shorts",
+        "skirt"
+      ],
+      "gender": "women",
+      "title": "Women’s bottoms",
+      "source": "https://www.theory.com/size-guide-page.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00",
+          "JEANS": "24"
+        },
+        {
+          "US": "0",
+          "JEANS": "25"
+        },
+        {
+          "US": "2",
+          "JEANS": "26"
+        },
+        {
+          "US": "4",
+          "JEANS": "27"
+        },
+        {
+          "US": "6",
+          "JEANS": "28"
+        },
+        {
+          "US": "8",
+          "JEANS": "29"
+        },
+        {
+          "US": "10",
+          "JEANS": "30"
+        },
+        {
+          "US": "12",
+          "JEANS": "31"
+        },
+        {
+          "US": "14",
+          "JEANS": "32"
+        },
+        {
+          "US": "16"
+        },
+        {
+          "US": "18"
+        },
+        {
+          "ALPHA": "P"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "XXL"
+        }
+      ]
+    },
+    {
+      "id": "theory-men-outerwear",
+      "brand": "Theory",
+      "category": "clothes",
+      "subcategories": [
+        "jacket",
+        "coat",
+        "vest"
+      ],
+      "gender": "men",
+      "title": "Men’s outerwear",
+      "source": "https://www.theory.com/size-guide-page.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "ALPHA": "XS"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        },
+        {
+          "ALPHA": "XXL"
+        }
+      ]
+    },
+    {
+      "id": "theory-men-blazers",
+      "brand": "Theory",
+      "category": "clothes",
+      "subcategories": [
+        "blazer"
+      ],
+      "gender": "men",
+      "title": "Men’s blazers",
+      "source": "https://www.theory.com/size-guide-page.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "36R"
+        },
+        {
+          "US": "38R"
+        },
+        {
+          "US": "40R"
+        },
+        {
+          "US": "42R"
+        },
+        {
+          "US": "44R"
+        },
+        {
+          "US": "46R"
+        }
+      ]
+    },
+    {
+      "id": "theory-women-shoes",
+      "brand": "Theory",
+      "category": "shoes",
+      "subcategories": [
+        "sneakers",
+        "boots",
+        "ankle_boots",
+        "heels",
+        "pumps",
+        "flats",
+        "loafers",
+        "sandals",
+        "mules",
+        "slippers",
+        "other_shoes"
+      ],
+      "gender": "women",
+      "title": "Women’s shoes",
+      "source": "https://www.theory.com/size-guide-page.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "EU": "35",
+          "US": "4.5"
+        },
+        {
+          "EU": "36",
+          "US": "5.5"
+        },
+        {
+          "EU": "37",
+          "US": "6.5"
+        },
+        {
+          "EU": "38",
+          "US": "7.5"
+        },
+        {
+          "EU": "39",
+          "US": "8.5"
+        },
+        {
+          "EU": "40",
+          "US": "9.5"
+        },
+        {
+          "EU": "41",
+          "US": "10.5"
+        }
+      ]
+    },
+    {
+      "id": "theory-men-shoes",
+      "brand": "Theory",
+      "category": "shoes",
+      "subcategories": [
+        "sneakers",
+        "boots",
+        "ankle_boots",
+        "heels",
+        "pumps",
+        "flats",
+        "loafers",
+        "sandals",
+        "mules",
+        "slippers",
+        "other_shoes"
+      ],
+      "gender": "men",
+      "title": "Men’s shoes",
+      "source": "https://www.theory.com/size-guide-page.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "EU": "39",
+          "US": "6"
+        },
+        {
+          "EU": "40",
+          "US": "7"
+        },
+        {
+          "EU": "41",
+          "US": "8"
+        },
+        {
+          "EU": "42",
+          "US": "9"
+        },
+        {
+          "EU": "43",
+          "US": "10"
+        },
+        {
+          "EU": "44",
+          "US": "11"
+        },
+        {
+          "EU": "45",
+          "US": "12"
+        },
+        {
+          "EU": "46",
+          "US": "13"
+        }
+      ]
+    },
+    {
+      "id": "jimmy-choo-women-shoes",
+      "brand": "Jimmy Choo",
+      "category": "shoes",
+      "subcategories": [
+        "sneakers",
+        "boots",
+        "ankle_boots",
+        "heels",
+        "pumps",
+        "flats",
+        "loafers",
+        "sandals",
+        "mules",
+        "slippers",
+        "other_shoes"
+      ],
+      "gender": "women",
+      "title": "Women’s shoes",
+      "source": "https://us.jimmychoo.com/en/footer-size-guide.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "IT": "34",
+          "US": "4",
+          "UK": "1"
+        },
+        {
+          "IT": "34.5",
+          "US": "4.5",
+          "UK": "1.5"
+        },
+        {
+          "IT": "35",
+          "US": "5",
+          "UK": "2"
+        },
+        {
+          "IT": "35.5",
+          "US": "5.5",
+          "UK": "2.5"
+        },
+        {
+          "IT": "36",
+          "US": "6",
+          "UK": "3"
+        },
+        {
+          "IT": "36.5",
+          "US": "6.5",
+          "UK": "3.5"
+        },
+        {
+          "IT": "37",
+          "US": "7",
+          "UK": "4"
+        },
+        {
+          "IT": "37.5",
+          "US": "7.5",
+          "UK": "4.5"
+        },
+        {
+          "IT": "38",
+          "US": "8",
+          "UK": "5"
+        },
+        {
+          "IT": "38.5",
+          "US": "8.5",
+          "UK": "5.5"
+        },
+        {
+          "IT": "39",
+          "US": "9",
+          "UK": "6"
+        },
+        {
+          "IT": "39.5",
+          "US": "9.5",
+          "UK": "6.5"
+        },
+        {
+          "IT": "40",
+          "US": "10",
+          "UK": "7"
+        },
+        {
+          "IT": "40.5",
+          "US": "10.5",
+          "UK": "7.5"
+        },
+        {
+          "IT": "41",
+          "US": "11",
+          "UK": "8"
+        },
+        {
+          "IT": "41.5",
+          "US": "11.5",
+          "UK": "8.5"
+        },
+        {
+          "IT": "42",
+          "US": "12",
+          "UK": "9"
+        },
+        {
+          "IT": "43",
+          "US": "13",
+          "UK": "10"
+        }
+      ],
+      "excludes_title": "snow"
+    },
+    {
+      "id": "jimmy-choo-men-shoes",
+      "brand": "Jimmy Choo",
+      "category": "shoes",
+      "subcategories": [
+        "sneakers",
+        "boots",
+        "ankle_boots",
+        "heels",
+        "pumps",
+        "flats",
+        "loafers",
+        "sandals",
+        "mules",
+        "slippers",
+        "other_shoes"
+      ],
+      "gender": "men",
+      "title": "Men’s shoes",
+      "source": "https://us.jimmychoo.com/en/footer-size-guide.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "IT": "39",
+          "EU": "39",
+          "US": "6",
+          "UK": "5"
+        },
+        {
+          "IT": "39.5",
+          "EU": "39.5",
+          "US": "6.5",
+          "UK": "5.5"
+        },
+        {
+          "IT": "40",
+          "EU": "40",
+          "US": "7",
+          "UK": "6"
+        },
+        {
+          "IT": "40.5",
+          "EU": "40.5",
+          "US": "7.5",
+          "UK": "6.5"
+        },
+        {
+          "IT": "41",
+          "EU": "41",
+          "US": "8",
+          "UK": "7"
+        },
+        {
+          "IT": "41.5",
+          "EU": "41.5",
+          "US": "8.5",
+          "UK": "7.5"
+        },
+        {
+          "IT": "42",
+          "EU": "42",
+          "US": "9",
+          "UK": "8"
+        },
+        {
+          "IT": "42.5",
+          "EU": "42.5",
+          "US": "9.5",
+          "UK": "8.5"
+        },
+        {
+          "IT": "43",
+          "EU": "43",
+          "US": "10",
+          "UK": "9"
+        },
+        {
+          "IT": "43.5",
+          "EU": "43.5",
+          "US": "10.5",
+          "UK": "9.5"
+        },
+        {
+          "IT": "44",
+          "EU": "44",
+          "US": "11",
+          "UK": "10"
+        },
+        {
+          "IT": "44.5",
+          "EU": "44.5",
+          "US": "11.5",
+          "UK": "10.5"
+        },
+        {
+          "IT": "45",
+          "EU": "45",
+          "US": "12",
+          "UK": "11"
+        },
+        {
+          "IT": "46",
+          "EU": "46",
+          "US": "13",
+          "UK": "12"
+        }
+      ],
+      "excludes_title": "snow"
+    },
+    {
+      "id": "jimmy-choo-snow-boots",
+      "brand": "Jimmy Choo",
+      "category": "shoes",
+      "subcategories": [
+        "boots",
+        "ankle_boots"
+      ],
+      "gender": "unisex",
+      "title": "Snow boots",
+      "source": "https://us.jimmychoo.com/en/footer-size-guide.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "ALPHA": "XS",
+          "EU": "34-36"
+        },
+        {
+          "ALPHA": "S",
+          "EU": "37-39"
+        },
+        {
+          "ALPHA": "M",
+          "EU": "40-42"
+        },
+        {
+          "ALPHA": "L",
+          "EU": "43-45"
+        }
+      ],
+      "requires_title": "snow"
+    },
+    {
+      "id": "jimmy-choo-women-belts",
+      "brand": "Jimmy Choo",
+      "category": "accessories",
+      "subcategories": [
+        "belt"
+      ],
+      "gender": "women",
+      "title": "Women’s belts",
+      "source": "https://us.jimmychoo.com/en/footer-size-guide.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "ALPHA": "XXS",
+          "CM": "75",
+          "UK": "6",
+          "IT": "38"
+        },
+        {
+          "ALPHA": "XS",
+          "CM": "80",
+          "UK": "8",
+          "IT": "40"
+        },
+        {
+          "ALPHA": "S",
+          "CM": "85",
+          "UK": "10",
+          "IT": "42"
+        },
+        {
+          "ALPHA": "M",
+          "CM": "90",
+          "UK": "12",
+          "IT": "44"
+        },
+        {
+          "ALPHA": "L",
+          "CM": "95",
+          "UK": "14",
+          "IT": "46"
+        }
+      ]
+    },
+    {
+      "id": "jimmy-choo-men-belts",
+      "brand": "Jimmy Choo",
+      "category": "accessories",
+      "subcategories": [
+        "belt"
+      ],
+      "gender": "men",
+      "title": "Men’s belts",
+      "source": "https://us.jimmychoo.com/en/footer-size-guide.html",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "ALPHA": "XXS",
+          "CM": "80",
+          "US": "26"
+        },
+        {
+          "ALPHA": "XS",
+          "CM": "85",
+          "US": "28"
+        },
+        {
+          "ALPHA": "S",
+          "CM": "90",
+          "US": "30"
+        },
+        {
+          "ALPHA": "M",
+          "CM": "95",
+          "US": "32"
+        },
+        {
+          "ALPHA": "L",
+          "CM": "100",
+          "US": "34"
+        },
+        {
+          "ALPHA": "XL",
+          "CM": "105",
+          "US": "36"
+        },
+        {
+          "ALPHA": "XXL",
+          "CM": "110",
+          "US": "38"
+        }
+      ]
+    },
+    {
+      "id": "cinq-women-clothing",
+      "brand": "Cinq à Sept",
+      "category": "clothes",
+      "subcategories": [
+        "dress",
+        "top",
+        "shirt",
+        "blouse",
+        "t_shirt",
+        "sweater",
+        "cardigan",
+        "hoodie",
+        "sweatshirt",
+        "pants",
+        "jeans",
+        "shorts",
+        "skirt",
+        "jacket",
+        "blazer",
+        "coat",
+        "vest",
+        "jumpsuit",
+        "romper",
+        "suit",
+        "activewear"
+      ],
+      "gender": "women",
+      "title": "Women’s clothing",
+      "source": "https://cinqasept.nyc/pages/size-chart",
+      "verified_on": "2026-12-03",
+      "rows": [
+        {
+          "US": "00"
+        },
+        {
+          "US": "0"
+        },
+        {
+          "US": "2"
+        },
+        {
+          "US": "4"
+        },
+        {
+          "US": "6"
+        },
+        {
+          "US": "8"
+        },
+        {
+          "US": "10"
+        },
+        {
+          "US": "12"
+        },
+        {
+          "US": "14"
+        },
+        {
+          "US": "16"
+        },
+        {
+          "ALPHA": "XXS"
+        },
+        {
+          "ALPHA": "XS"
+        },
+        {
+          "ALPHA": "S"
+        },
+        {
+          "ALPHA": "M"
+        },
+        {
+          "ALPHA": "L"
+        },
+        {
+          "ALPHA": "XL"
+        }
+      ]
+    }
+  ]
+}

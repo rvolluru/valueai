@@ -9,6 +9,12 @@ Production-leaning AWS cloud MVP for fashion item analysis from user-uploaded im
 
 ## Repo layout
 
+For remaining public-launch and scale-readiness work, see the
+[production to-do list](docs/PRODUCTION_TODO.md) and its editable
+[CSV tracker](docs/PRODUCTION_READINESS_TODO.csv). The tracker distinguishes
+confirmed gaps from verification and retest tasks; proposed launch gates need
+release-owner approval.
+
 For the complete listing workflow, model handoffs, reuse decisions, pricing,
 mannequin generation and owner review, see [Listing analysis process](docs/LISTING_ANALYSIS_PROCESS.md).
 The [HTML reader edition](docs/listing-analysis-guide.html) can be downloaded and

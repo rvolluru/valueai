@@ -5089,3 +5089,61 @@ def test_profile_username_validation_and_listing_display():
     duplicate = client.put('/v1/me/profile-quiz', json={**payload, 'username': 'TAKEN_NAME'}, headers=headers)
     assert duplicate.status_code == 409, duplicate.text
     assert client.get('/v1/me/profile-quiz', headers=headers).json()['username'] == 'new_handle'
+
+
+def test_listing_subcategory_api_roundtrip_and_category_validation():
+    client=_build_client()
+    headers={'x-api-key':'test-key'}
+    payload={'title':'Gucci dress','category':'clothes','subcategory':'dress','brand':'Gucci','condition':'LikeNew','size':'8','estimated_value':100,'status':'Review'}
+    created=client.post('/v1/listings',json=payload,headers=headers)
+    assert created.status_code==200,created.text
+    assert created.json()['subcategory']=='dress'
+    listing_id=created.json()['listing_id']
+    listed=client.get('/v1/listings?mine=true&limit=50',headers=headers)
+    assert listed.status_code==200
+    assert next(item for item in listed.json()['items'] if item['listing_id']==listing_id)['subcategory']=='dress'
+    updated=client.put(f'/v1/listings/{listing_id}',json={**payload,'subcategory':'skirt'},headers=headers)
+    assert updated.status_code==200,updated.text
+    assert updated.json()['subcategory']=='skirt'
+    without_subcategory={key:value for key,value in payload.items() if key!='subcategory'}
+    preserved=client.put(f'/v1/listings/{listing_id}',json=without_subcategory,headers=headers)
+    assert preserved.status_code==200,preserved.text
+    assert preserved.json()['subcategory']=='skirt'
+    invalid=client.put(f'/v1/listings/{listing_id}',json={**payload,'subcategory':'loafers'},headers=headers)
+    assert invalid.status_code==422
+
+
+def test_original_tag_size_api_roundtrip_and_legacy_update():
+    client=_build_client();headers={'x-api-key':'test-key'}
+    payload={'title':'Gucci dress','category':'clothes','subcategory':'dress','brand':'Gucci','condition':'LikeNew','size':'wrong','estimated_value':100,'status':'Review',
+             'size_details':{'tag_size':'44','system':'IT','chart_id':'gucci-women-tops','equivalents':{'US':['0']}}}
+    created=client.post('/v1/listings',json=payload,headers=headers)
+    assert created.status_code==200,created.text
+    item=created.json();assert item['size']=='8' and item['size_details']['tag_size']=='44'
+    assert item['size_details']['equivalents']['US']==['8']
+    listing_id=item['listing_id']
+    update={key:value for key,value in payload.items() if key!='size_details'};update['size']='8'
+    updated=client.put(f'/v1/listings/{listing_id}',json=update,headers=headers)
+    assert updated.status_code==200,updated.text
+    assert updated.json()['size_details']['system']=='IT'
+    fetched=client.get('/v1/listings?mine=true&limit=50',headers=headers)
+    saved=next(i for i in fetched.json()['items'] if i['listing_id']==listing_id)
+    assert saved['size_details']['tag_size']=='44'
+    wrong=client.put(f'/v1/listings/{listing_id}',json={**payload,'subcategory':'coat'},headers=headers)
+    assert wrong.status_code==422
+    manual=client.put(f'/v1/listings/{listing_id}',json={**payload,'subcategory':'coat','size_details':{'tag_size':'44','system':'IT'}},headers=headers)
+    assert manual.status_code==200,manual.text
+    assert manual.json()['size']=='IT 44' and manual.json()['size_details']['equivalents']=={}
+
+
+def test_marketplace_guidance_is_authenticated_and_does_not_expose_inventory():
+    client = _build_client()
+    headers = {'x-api-key': 'test-key'}
+    assert client.get('/v1/marketplace/guidance').status_code in (401,403)
+    result = client.get('/v1/marketplace/guidance', headers=headers)
+    assert result.status_code == 200, result.text
+    assert result.json()['reasons'][0]['code'] == 'publish'
+    client.post('/v1/listings', headers=headers, json={'title':'My review listing','brand':'Test','category':'handbag','condition':'LikeNew','estimated_value':100,'status':'Review'})
+    result = client.get('/v1/marketplace/guidance', headers=headers).json()
+    assert result['reasons'][0]['code'] == 'review'
+    assert 'items' not in result and 'owner_subject' not in str(result)

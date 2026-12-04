@@ -1,7 +1,20 @@
+import MarketplaceGuidance from './src/components/MarketplaceGuidance';
+import ProfileSizeSelect from './src/components/ProfileSizeSelect';
+import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload } from '../../packages/app-client/src/profileSettings.mjs';
+import ActivityBanner from './src/components/ActivityBanner';
+import { enqueueActivityBanner, dismissActivityBanner } from '../../packages/app-client/src/activityBanners.mjs';
+import { MATCHING_EXPLANATION, marketplaceEmptyMessage } from '../../packages/app-client/src/marketplaceGuidance.mjs';
+import { listingDisplaySize } from '../../packages/app-client/src/listingSizes.mjs';
+import ListingSubcategorySelector from './src/components/ListingSubcategorySelector';
+import { validListingSubcategory } from '../../packages/app-client/src/listingSubcategories.mjs';
+import ListingSizeSelector from './src/components/ListingSizeSelector';
+import { tradeOfferStatusMessage } from '../../packages/app-client/src/tradeOffers.js';
+import { showShippingPurchaseControls, hasDownloadableShippingLabel } from '../../packages/app-client/src/shippingPurchaseControls.mjs';
 import { shippingLabelNotice } from '../../packages/app-client/src/shippingLabelNotice.mjs';
 import { SHIPPING_REGION_NOTICE } from '../../packages/app-client/src/shippingRegions.mjs';
 import { shippingConfirmationText } from '../../packages/app-client/src/shippingConfirmation.mjs';
 import BirthdayPicker from './src/components/BirthdayPicker';
+import ShippingPurchaseDialog from './src/components/ShippingPurchaseDialog';
 import { defaultUsername } from '../../packages/app-client/src/username.mjs';
 import TrialInvitation from './src/components/TrialInvitation';
 import HelpSupport from './src/components/HelpSupport';
@@ -10,6 +23,7 @@ import { shareSocialListing, socialWebUrl } from './src/lib/socialSharing.mjs';
 import { MANNEQUIN_DISCLAIMER, isMannequinImage, closetCardImages, marketplaceCardImages, hasSyntheticReviewAssets } from '../../packages/app-client/src/mannequinDisclosure';
 import {
   ActivityIndicator,
+  AppState,
   BackHandler,
   Alert,
   Image,
@@ -17,6 +31,7 @@ import {
   Modal,
   Platform,
   KeyboardAvoidingView,
+  Keyboard,
   RefreshControl,
   Share,
   ScrollView,
@@ -151,10 +166,10 @@ const SUPPORT_REASONS = [
 ];
 const LISTINGS_PAGE_SIZE = 24;
 const TAB_LABELS = {
-  marketplace: 'Market',
-  closet: 'Closet',
+  marketplace: 'Marketplace',
+  closet: 'My Closet',
   create: 'Create',
-  inbox: 'Inbox',
+  inbox: 'Trades',
   profile: 'Profile',
 };
 const TAB_ICONS = {
@@ -176,8 +191,8 @@ function passwordValidationError(value) {
 const OFFER_FILTERS = ['active', 'done'];
 const SUBSCRIPTION_PLANS = [
   { key: 'free', label: 'Free', monthly: 0, annual: 0, limit: '3 listings / month' },
-  { key: 'starter_15', label: '$15 Plan', monthly: 15, annual: 162, limit: '25 listings / month' },
-  { key: 'pro_25', label: '$25 Plan', monthly: 25, annual: 270, limit: 'Unlimited listings' },
+  { key: 'starter_15', label: 'Starter', monthly: 15, annual: 162, limit: '25 listings / month' },
+  { key: 'pro_25', label: 'Pro', monthly: 25, annual: 270, limit: 'Unlimited listings' },
 ];
 const US_NUMERIC_APPAREL_SIZE_OPTIONS = ['00', '0', '2', '4', '6', '8', '10', '12', '14', '16', '18', '20', '22', '24'];
 const FEMALE_ALPHA_APPAREL_SIZE_OPTIONS = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL'];
@@ -213,7 +228,7 @@ try {
   NotificationsModule = require('expo-notifications');
   NotificationsModule.setNotificationHandler({
     handleNotification: async () => ({
-      shouldShowBanner: true,
+      shouldShowBanner: AppState.currentState !== 'active',
       shouldShowList: true,
       shouldPlaySound: false,
       shouldSetBadge: false,
@@ -366,6 +381,7 @@ function displayConditionLabel(input) {
 
 function shipmentTrackingLabel(shipment) {
   const raw = String(shipment?.tracking_status || shipment?.status || '').trim().toLowerCase();
+  if (!hasDownloadableShippingLabel(shipment) && ['label_created', 'pre_transit', 'awaiting_address', 'awaiting_shippo_config', 'awaiting_label_url', ''].includes(raw)) return 'Carrier label not available';
   const labels = {
     label_created: 'Label created',
     pre_transit: 'Label created',
@@ -835,7 +851,7 @@ function brandSizeChartUrl(brand, category) {
   const key = `${name}:${String(category || '').trim().toLowerCase()}`;
   const byCategory = {
     'gucci:shoes': 'https://www.gucci.com/us/en/st/stories/article/women-shoes-size-guide',
-    'gucci:clothes': 'https://www.gucci.com/us/en/st/stories/article/women-ready-to-wear-size-guide',
+    'gucci:clothes': 'https://www.gucci.com/us/en/st/gucci-clothing-size-chart',
     'burberry:shoes': 'https://us.burberry.com/customer-service/size-guide/',
     'burberry:clothes': 'https://us.burberry.com/customer-service/size-guide/',
     'jimmy choo:shoes': 'https://us.jimmychoo.com/en/customer-services/size-guide/',
@@ -859,12 +875,12 @@ function brandSizeChartUrl(brand, category) {
   return generic[name] || null;
 }
 
-function SectionHeader({ title, subtitle, rightText, onRightPress }) {
+function SectionHeader({ title, subtitle, rightText, onRightPress, onHelp }) {
   return (
     <View style={styles.sectionHeader}>
       <View style={{ flex: 1 }}>
         <Text style={styles.sectionEyebrow}>{subtitle}</Text>
-        <Text style={styles.sectionTitle}>{title}</Text>
+        <View style={{flexDirection:'row',alignItems:'center',flexWrap:'wrap'}}><Text style={styles.sectionTitle}>{title}</Text>{onHelp?<TouchableOpacity accessibilityRole="button" accessibilityLabel="How matching works" style={{minHeight:44,minWidth:44,justifyContent:'center',alignItems:'center'}} onPress={onHelp}><Ionicons name="information-circle-outline" size={18} color={theme.brand}/></TouchableOpacity>:null}</View>
       </View>
       {rightText ? (
         <TouchableOpacity style={styles.headerAction} onPress={onRightPress}>
@@ -886,14 +902,14 @@ function AppTabButton({ tab, activeTab, onPress }) {
   const label = TAB_LABELS[tab] || titleCase(tab);
   const icon = TAB_ICONS[tab] || 'ellipse-outline';
   return (
-    <TouchableOpacity style={[styles.tabButton, active && styles.tabButtonActive]} onPress={() => onPress(tab)}>
+    <TouchableOpacity accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected: active}} style={[styles.tabButton, active && styles.tabButtonActive]} onPress={() => onPress(tab)}>
       <Ionicons
         name={icon}
         size={22}
         color={active ? '#fff' : '#4a4139'}
         style={styles.tabButtonIcon}
       />
-      <Text style={[styles.tabButtonText, active && styles.tabButtonTextActive]}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.tabButtonText, active && styles.tabButtonTextActive]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -979,7 +995,7 @@ function ListingCard({
   );
   const brandLabel = item?.brand || 'Unknown';
   const conditionLabel = displayConditionLabel(item?.condition || 'unknown');
-  const sizeLabel = item?.size || 'N/A';
+  const sizeLabel = listingDisplaySize(item);
   const CardContainer = onOpenDetails && !closet ? TouchableOpacity : View;
   const runCardAction = (event, action) => {
     event?.stopPropagation?.();
@@ -1157,7 +1173,7 @@ function ListingCard({
   );
 }
 
-function OfferCard({ offer, apiBaseUrl, onPress = null, actorSubject = '' }) {
+function OfferCard({ offer, apiBaseUrl, onPress = null, actorSubject = '', shipments = [] }) {
   const targetListing = offer?.target_listing || null;
   const targetHero = listingGallery(targetListing, apiBaseUrl)[0] || null;
   const status = String(offer?.status || 'pending').toLowerCase();
@@ -1173,7 +1189,7 @@ function OfferCard({ offer, apiBaseUrl, onPress = null, actorSubject = '' }) {
           <Text style={styles.offerLaneLabel}>{isSender ? 'Your trade request' : `${offerParticipantName(offer, 'from')} wants your item`}</Text>
         </View>
         <View style={[styles.offerStatusBadge, status === 'accepted' && styles.offerStatusAccepted, status === 'declined' && styles.offerStatusDeclined]}>
-          <Text style={styles.offerStatusText}>{awaitingSelection ? 'Awaiting selection' : status === 'proposed' ? 'Awaiting sender' : status === 'accepted' ? 'Confirmed' : titleCase(status)}</Text>
+          <Text style={styles.offerStatusText}>{tradeOfferStatusMessage(offer, isSender, offerParticipantName(offer, isSender ? 'to' : 'from'), shipments)}</Text>
         </View>
       </View>
       <View style={styles.offerMediaRow}>
@@ -1193,7 +1209,7 @@ function OfferCard({ offer, apiBaseUrl, onPress = null, actorSubject = '' }) {
           <Text style={styles.listingTitle} numberOfLines={3}>{targetListing?.title || 'Target listing'}</Text>
           <Text style={styles.listingByline}>BY {ownerFirstName(listingOwnerDisplayName(targetListing, offerParticipantName(offer, 'to')), 'Member')}</Text>
           <Text style={styles.listingMeta} numberOfLines={2}>
-            {money(targetListing?.estimated_value)} · SIZE {String(targetListing?.size || 'N/A').toUpperCase()} · {displayConditionLabel(targetListing?.condition || 'unknown').toUpperCase()}
+            {money(targetListing?.estimated_value)} · SIZE {listingDisplaySize(targetListing).toUpperCase()} · {displayConditionLabel(targetListing?.condition || 'unknown').toUpperCase()}
           </Text>
           </View>
         </View>
@@ -1207,7 +1223,14 @@ function OfferCard({ offer, apiBaseUrl, onPress = null, actorSubject = '' }) {
 }
 
 function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, clerkUserLabel = '', clerkUserProfile = {}, onSignOut = null, onChangePassword = null }) {
-  const { width: viewportWidth } = useWindowDimensions();
+  const { width: viewportWidth, fontScale } = useWindowDimensions();
+  const stackMobileActions = viewportWidth < 380 || fontScale > 1.2;
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const hasAdminRole = useMemo(() => hasAdminRoleFromObject(clerkUserProfile), [clerkUserProfile]);
   const [apiBaseUrl, setApiBaseUrl] = useState(API_DEFAULT);
   const [authMode, setAuthMode] = useState('api_key');
@@ -1219,10 +1242,14 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   const [offerFilter, setOfferFilter] = useState('active');
 
   const [marketplaceListings, setMarketplaceListings] = useState([]);
+  const [marketGuidance, setMarketGuidance] = useState(null);
+  const [closetReviewOnly, setClosetReviewOnly] = useState(false);
   const [marketplaceActorSubject, setMarketplaceActorSubject] = useState('');
   const [myListings, setMyListings] = useState([]);
   const [incomingOffers, setIncomingOffers] = useState([]);
   const [selectedOfferId, setSelectedOfferId] = useState(null);
+  const [offerDetailRefreshState, setOfferDetailRefreshState] = useState('idle');
+  const offerDetailRequestRef = useRef(0);
   const [selectedListing, setSelectedListing] = useState(null);
   const [useMannequinImage, setUseMannequinImage] = useState(true);
   useEffect(() => { setUseMannequinImage(true); }, [selectedListing?.listing_id, selectedListing?.id]);
@@ -1236,6 +1263,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   const expandedGalleryRef = useRef(null);
   const expandedGalleryNeedsPosition = useRef(false);
   const [expandedGalleryWidth, setExpandedGalleryWidth] = useState(viewportWidth);
+  const [expandedGalleryHeight, setExpandedGalleryHeight] = useState(viewportWidth);
+  const [galleryRotations, setGalleryRotations] = useState({});
   const [selectedGalleryIndex, setSelectedGalleryIndex] = useState(0);
   const [failedDetailImages, setFailedDetailImages] = useState({});
   const [tradeComposerTarget, setTradeComposerTarget] = useState(null);
@@ -1248,6 +1277,14 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   const [tradeOfferBusy, setTradeOfferBusy] = useState(false);
   const [tradeOfferError, setTradeOfferError] = useState('');
   const [appAlert, setAppAlert] = useState(null);
+  const [activityBanners, setActivityBanners] = useState([]);
+  useEffect(() => { setActivityBanners([]); }, [clerkUserProfile?.id, apiBaseUrl, apiKey, authMode]);
+  function showActivityBanner(banner) {
+    if (AppState.currentState === 'active') setActivityBanners(queue => enqueueActivityBanner(queue, banner));
+  }
+
+  const [shippingPurchase, setShippingPurchase] = useState(null);
+  const shippingPurchaseResolver = useRef(null);
   const [supportListing, setSupportListing] = useState(null);
   const [supportReason, setSupportReason] = useState('incorrect_brand_or_title');
   const [supportMessage, setSupportMessage] = useState('');
@@ -1277,6 +1314,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentMsg, setPaymentMsg] = useState('');
   const [selectedSubscriptionPaymentMethodId, setSelectedSubscriptionPaymentMethodId] = useState('');
+  const [subscriptionDraftDirty, setSubscriptionDraftDirty] = useState(false);
   const [subscriptionPlan, setSubscriptionPlan] = useState('free');
   const [subscriptionCycle, setSubscriptionCycle] = useState('monthly');
   const [selectedAddressByOffer, setSelectedAddressByOffer] = useState({});
@@ -1315,13 +1353,19 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   const [, requestListingCameraPermission] = useCameraPermissions();
   const [listingCameraOpen, setListingCameraOpen] = useState(false);
   const [profileSection, setProfileSection] = useState('account');
+  const [profileToolsOpen, setProfileToolsOpen] = useState(false);
+  const profileSavedRef = useRef(null);
+  const addressEditBackupRef = useRef(null);
+  const profilePaymentBeforeEditRef = useRef(null);
   const [images, setImages] = useState([]);
   const [editImageUrls, setEditImageUrls] = useState([]);
   const [category, setCategory] = useState('');
+  const [subcategory, setSubcategory] = useState('');
   const [itemTitle, setItemTitle] = useState('');
   const [itemDescription, setItemDescription] = useState('');
   const [userCondition, setUserCondition] = useState('');
   const [itemSize, setItemSize] = useState('');
+  const [itemSizeDetails, setItemSizeDetails] = useState(null);
   const [tradeNotes, setTradeNotes] = useState('');
   const [analysisResult, setAnalysisResult] = useState(null);
   const [createListingMode, setCreateListingMode] = useState('standard');
@@ -1536,7 +1580,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       if (itemSize && !sizeOptionsForCategory(suggestions.category).includes(itemSize)) setItemSize('');
     }
     if (suggestions.condition) setUserCondition(suggestions.condition);
-    if (suggestions.size) setItemSize(suggestions.size);
+    if (suggestions.size) {setItemSize(suggestions.size);setItemSizeDetails(null);}
   }
 
   function chooseListingAssistantCondition(value) {
@@ -1612,8 +1656,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   }
 
   const selectedOffer = useMemo(
-    () => incomingOffers.find((offer) => offer?.offer_id === selectedOfferId) || null,
-    [incomingOffers, selectedOfferId],
+    () => offerDetailRefreshState === 'ready' ? incomingOffers.find((offer) => offer?.offer_id === selectedOfferId) || null : null,
+    [incomingOffers, selectedOfferId, offerDetailRefreshState],
   );
   const initializedOfferStateRef = useRef(false);
   const offerStatusMapRef = useRef(new Map());
@@ -1634,10 +1678,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   const normalizedProfileGender = profileQuiz?.gender === 'male' || profileQuiz?.gender === 'female' || profileQuiz?.gender === 'other'
     ? profileQuiz.gender
     : '';
-  const profileApparelSizeOptions = normalizedProfileGender === 'male' ? MALE_APPAREL_SIZE_OPTIONS : FEMALE_APPAREL_SIZE_OPTIONS;
-  const profileShoeSizeOptions = normalizedProfileGender === 'male' ? MALE_SHOE_SIZE_OPTIONS : FEMALE_SHOE_SIZE_OPTIONS;
+  const profileApparelSizeOptions = PROFILE_APPAREL_SIZES;
+  const profileShoeSizeOptions = PROFILE_SHOE_SIZES;
 	  const profileCategoryOptions = normalizedProfileGender === 'male'
-	    ? PROFILE_CATEGORY_OPTIONS.filter((item) => item !== 'Dresses')
+	    ? PROFILE_CATEGORY_OPTIONS
 	    : PROFILE_CATEGORY_OPTIONS;
 	
 	  useEffect(() => {
@@ -1719,6 +1763,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     if (gallery.length === 0) return;
     const safeIndex = Math.max(0, Math.min(index, gallery.length - 1));
     expandedGalleryNeedsPosition.current = true;
+    setGalleryRotations({});
     setSelectedGalleryImages(gallery);
     setSelectedGalleryIndex(safeIndex);
     setSelectedGalleryImage(gallery[safeIndex]);
@@ -1744,22 +1789,45 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     setSelectedGalleryImage(selectedGalleryImages[index]);
   }
 
-  function openOfferDetails(offerId) {
+  async function openOfferDetails(offerId) {
     if (!offerId) return;
+    const request = ++offerDetailRequestRef.current;
+    setOfferDetailRefreshState('loading');
     setSelectedOfferId(offerId);
     setActiveTab('offerDetail');
-    const offer = incomingOffers.find((entry) => entry?.offer_id === offerId);
-    if (['requested', 'pending'].includes(String(offer?.status || '').toLowerCase())
-        && offerActorSubject(offer, marketplaceActorSubject || clerkUserProfile?.id) === offer?.to_subject) {
-      loadProposalCandidates(offerId);
-    }
-    if (['pending', 'proposed'].includes(String(offer?.status || '').toLowerCase()) && !shippingQuoteByOffer[offerId]) {
-      loadShippingQuoteForOffer(offerId).catch(() => {});
+    setLoading(true);
+    setError('');
+    try {
+      const payload = await apiClient.incomingOffers('all', 1, await authContext(), offerId);
+      if (request !== offerDetailRequestRef.current) return;
+      const offer = payload?.items?.find((entry) => entry?.offer_id === offerId);
+      if (!offer) throw new Error('Unable to retrieve current trade details. Please retry.');
+      setIncomingOffers((previous) => previous.map((entry) => entry.offer_id === offerId ? offer : entry));
+      if (String(offer?.status || '').toLowerCase() === 'accepted') {
+        await loadShippingLabelsForOffer(offerId);
+      }
+      if (['requested', 'pending'].includes(String(offer?.status || '').toLowerCase())
+          && offerActorSubject(offer, marketplaceActorSubject || clerkUserProfile?.id) === offer?.to_subject) {
+        await loadProposalCandidates(offerId);
+      }
+      if (['pending', 'proposed'].includes(String(offer?.status || '').toLowerCase())) {
+        await loadShippingQuoteForOffer(offerId);
+      }
+      if (request === offerDetailRequestRef.current) setOfferDetailRefreshState('ready');
+    } catch (error) {
+      if (request !== offerDetailRequestRef.current) return;
+      setOfferDetailRefreshState('error');
+      setError(error.message || 'Unable to refresh trade details. Reopen this trade to try again.');
+    } finally {
+      if (request === offerDetailRequestRef.current) setLoading(false);
     }
     requestAnimationFrame(() => mainScrollRef.current?.scrollTo?.({ y: 0, animated: false }));
   }
 
   function closeOfferDetails() {
+    offerDetailRequestRef.current += 1;
+    setOfferDetailRefreshState('idle');
+    setLoading(false);
     setSelectedOfferId(null);
     setActiveTab('inbox');
     requestAnimationFrame(() => mainScrollRef.current?.scrollTo?.({ y: 0, animated: false }));
@@ -2105,6 +2173,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       const auth = await authContext();
       if (clerkEnabled && !auth?.bearerToken) throw new Error('Authentication token unavailable.');
       const profile = await apiClient.fetchProfileQuiz(auth);
+      profileSavedRef.current = normalizeProfileQuiz(profile);
       setProfileQuiz(normalizeProfileQuiz({
         ...(profile || {}),
         username: profile?.username || '',
@@ -2120,7 +2189,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       const editable = normalizeProfileShippingAddresses(profile?.shipping_addresses, profile);
       setShippingAddresses(normalized);
       setProfileShippingAddresses(editable);
-      setExpandedProfileAddressId((current) => current || editable[0]?.id || '');
+      setExpandedProfileAddressId('');
       return normalized;
     } catch (e) {
       if (profileHydrationRetry < 5) {
@@ -2169,6 +2238,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
         shipping_email: profile?.shipping_email || profile?.email || clerkUserProfile?.email || '',
         shipping_phone: profile?.shipping_phone || '',
       });
+      profileSavedRef.current = normalized;
       setProfileQuiz(normalized);
       let loadedPaymentMethods = paymentMethods;
       try {
@@ -2207,6 +2277,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     const payload = await apiClient.fetchShippingLabels(offerId, await authContext());
     const shipments = Array.isArray(payload?.shipments) ? payload.shipments : [];
     setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }));
+    if (Array.isArray(payload?.shipping_progress)) {
+      setIncomingOffers(previous => previous.map(offer => offer.offer_id === offerId ? { ...offer, shipping_progress: payload.shipping_progress } : offer));
+    }
     return shipments;
   }
 
@@ -2228,21 +2301,23 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   }
 
   async function createShippingLabelsForOffer(offerId, refreshPurchaseId = null) {
-    if (!offerId) return [];
+    if (!offerId || shippingPurchaseResolver.current) return [];
     setShippingBusyByOffer((prev) => ({ ...prev, [offerId]: true }));
     setError('');
     try {
       const quote = await apiClient.fetchShippingQuote(offerId, await authContext());
       if (quote) setShippingQuoteByOffer((prev) => ({ ...prev, [offerId]: quote }));
-      const confirmed = await new Promise(resolve => Alert.alert(refreshPurchaseId ? 'Refresh shipping label' : 'Get shipping label', (refreshPurchaseId ? 'A new paid label will be purchased. A refund will be requested for the old label but is not guaranteed.\n\n' : '') + shippingConfirmationText(quote),
-        [{ text: 'Cancel', style: 'cancel', onPress: () => resolve(false) }, { text: 'Purchase label', onPress: () => resolve(true) }],
-        { cancelable: true, onDismiss: () => resolve(false) }));
+      shippingConfirmationText(quote); // Validate the confirmed quote before showing purchase controls.
+      if (shippingPurchaseResolver.current) return [];
+      const confirmed = await new Promise(resolve => {
+        shippingPurchaseResolver.current = resolve;
+        setShippingPurchase({ quote, replacement: Boolean(refreshPurchaseId) });
+      });
       if (!confirmed) return [];
       const payload = await apiClient.post(`/v1/offers/${offerId}/shipping-labels`, {confirmed: true, rate_id: quote?.rate_id || null, refresh_purchase_id: refreshPurchaseId}, await authContext());
       const shipments = Array.isArray(payload?.shipments) ? payload.shipments : [];
       setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }));
-      setNotice(shippingLabelNotice(shipments));
-      setAppAlert({ title: 'Your shipping label is ready', message: shippingLabelNotice(shipments), primaryLabel: 'Got it' });
+      showActivityBanner({ title: 'Your shipping label is ready', message: shippingLabelNotice(shipments), action: 'inbox', label: 'View trades' });
       return shipments;
     } catch (e) {
       setError(e.message || 'Failed to create shipping label.');
@@ -2315,21 +2390,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
 
   async function sendCategoryAlert(category, title, body) {
     if (!canSendAlert(category)) return;
-    if (category === 'trades') {
-      setAppAlert({
-        title,
-        message: body,
-        primaryLabel: 'View Inbox',
-        secondaryLabel: 'Dismiss',
-        onPrimary: () => {
-          setAppAlert(null);
-          setActiveTab('inbox');
-        },
-      });
-    } else {
-      setNotice(body || title);
-    }
-    if (canSendLocalNotification()) await sendLocalNotification(title, body);
+    const action = category === 'likes' ? 'notifications' : 'inbox';
+    showActivityBanner({title, message: body, action, label: action === 'inbox' ? 'View trades' : 'View activity'});
+    if (AppState.currentState !== 'active' && canSendLocalNotification()) await sendLocalNotification(title, body);
   }
 
   function toggleAlertPreference(category) {
@@ -2358,6 +2421,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
 
   function addProfileShippingAddress() {
     setProfileSaveMsg('');
+    addressEditBackupRef.current = profileShippingAddresses;
     const addressId = makeId('ship');
     setExpandedProfileAddressId(addressId);
     setProfileShippingAddresses((prev) => ([
@@ -2448,6 +2512,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   }
 
   function toggleProfileLimitedArray(field, value, max) {
+    const selected = profileQuiz?.[field] || [];
+    if (!selected.includes(value) && selected.length >= max) { setProfileSaveMsg(`Choose up to ${max}. Remove a selection before adding another.`); return; }
     setProfileSaveMsg('');
     setProfileQuiz((prev) => {
       const current = Array.isArray(prev?.[field]) ? prev[field] : [];
@@ -2577,8 +2643,11 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     setProfileSaveMsg('');
     setError('');
     try {
+      if (profileShippingAddresses.some(address=>!['full_name','address_line1','city','state','postal_code'].every(key=>String(address[key]||'').trim()))) throw new Error('Complete every address or cancel the unfinished address before saving.');
       const payload = buildProfileQuizPayload();
-      const saved = await apiClient.saveProfileQuiz(payload, await authContext());
+      const latest = await apiClient.fetchProfileQuiz(await authContext());
+      const saved = await apiClient.saveProfileQuiz(sectionSavePayload(latest, payload, profileSection), await authContext());
+      profileSavedRef.current = normalizeProfileQuiz(saved);
       setProfileQuiz(normalizeProfileQuiz(saved));
       setSubscriptionPlan(normalizeSelectableSubscriptionPlan(saved?.subscription_plan));
       setSubscriptionCycle(String(saved?.subscription_billing_cycle || 'monthly'));
@@ -2587,6 +2656,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       setShippingAddresses(normalized);
       setProfileShippingAddresses(editable);
       trackExperience('profile_saved', { screen: 'profile', entityType: 'profile', properties: { section: 'shipping' } });
+      setExpandedProfileAddressId('');
       await reloadProfileTabAfterSave('Shipping addresses saved.');
     } catch (e) {
       setError(e.message || 'Failed to save shipping addresses.');
@@ -2607,12 +2677,14 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       const payload = buildProfileQuizPayload({
         shippingAddressesOverride: shippingAddresses,
       });
-      const saved = await apiClient.saveProfileQuiz(payload, await authContext());
+      const latest = await apiClient.fetchProfileQuiz(await authContext());
+      const saved = await apiClient.saveProfileQuiz(sectionSavePayload(latest, payload, profileSection), await authContext());
+      profileSavedRef.current = normalizeProfileQuiz(saved);
       setProfileQuiz(normalizeProfileQuiz(saved));
-      trackExperience('profile_saved', { screen: 'profile', entityType: 'profile', properties: { section: 'style' } });
+      trackExperience('profile_saved', { screen: 'profile', entityType: 'profile', properties: { section: profileSection } });
       await loadCloset();
       await loadMarketplace();
-      await reloadProfileTabAfterSave('Profile saved.');
+      await reloadProfileTabAfterSave(profileSection === 'style' ? 'Preferences saved.' : 'Account saved.');
     } catch (e) {
       setError(e.message || 'Failed to save style preferences.');
     } finally {
@@ -2677,6 +2749,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       }));
       setSubscriptionPlan(normalizeSelectableSubscriptionPlan(activated?.plan || plan));
       setSubscriptionCycle(String(activated?.billing_cycle || cycle || 'monthly'));
+      setSubscriptionDraftDirty(false);
+      profilePaymentBeforeEditRef.current=null;
       setProfileSaveMsg(activated?.message || 'Subscription active.');
     } catch (e) {
       const message = e.message || 'Failed to activate subscription.';
@@ -2739,6 +2813,17 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     }
   }
 
+  function profileHasChanges() {
+    return profileSavedRef.current && profileSection !== 'security' && profileSection !== 'subscription' && sectionSnapshot(profileQuiz, profileShippingAddresses, profileSection) !== sectionSnapshot(profileSavedRef.current, normalizeProfileShippingAddresses(profileSavedRef.current.shipping_addresses, profileSavedRef.current), profileSection);
+  }
+  function leaveProfile(next) {
+    if(profileSaveBusy || securityBusy){setProfileSaveMsg('Please wait for saving to finish.');return}
+    const passwordDirty = profileSection === 'security' && (securityCurrentPassword || securityNewPassword || securityConfirmPassword);
+    const billingDirty = profileSection === 'subscription' && (subscriptionDraftDirty || subscriptionPlan !== normalizeSelectableSubscriptionPlan(profileQuiz?.subscription_plan) || subscriptionCycle !== (profileQuiz?.subscription_billing_cycle || 'monthly'));
+    if (!profileHasChanges() && !passwordDirty && !billingDirty) { next(); return; }
+    setAppAlert({title:'Unsaved changes',message:'Leave this section and discard your unsaved changes?',primaryLabel:'Discard changes',secondaryLabel:'Keep editing',onPrimary:()=>{setAppAlert(null);if(profileSavedRef.current){const saved=profileSavedRef.current;setProfileQuiz(saved);setProfileShippingAddresses(normalizeProfileShippingAddresses(saved.shipping_addresses,saved));}setSecurityCurrentPassword('');setSecurityNewPassword('');setSecurityConfirmPassword('');setSubscriptionPlan(normalizeSelectableSubscriptionPlan(profileQuiz?.subscription_plan));setSubscriptionCycle(profileQuiz?.subscription_billing_cycle||'monthly');setSubscriptionDraftDirty(false);if(profilePaymentBeforeEditRef.current!==null){setSelectedSubscriptionPaymentMethodId(profilePaymentBeforeEditRef.current);profilePaymentBeforeEditRef.current=null}next();}});
+  }
+  function changeProfileSection(section) { if(section===profileSection)return;leaveProfile(()=>{setProfileSaveMsg('');setError('');setProfileSection(section);mainScrollRef.current?.scrollTo({y:0,animated:false});}); }
   function saveActiveProfileSection() {
     if (profileSection === 'shipping') {
       saveProfileShippingAddresses();
@@ -2748,7 +2833,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       saveSubscriptionSettings(subscriptionPlan, subscriptionCycle);
       return;
     }
-    saveStylePreferences();
+    if (profileSection === 'account' || profileSection === 'style') saveStylePreferences();
   }
 
   function confirmSubscriptionActivation({ planLabel, amount, cycle, paymentMethod }) {
@@ -2850,9 +2935,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     try {
       const payload = await apiClient.syncStripePaymentMethods(await authContext());
       setPaymentMethods(Array.isArray(payload?.items) ? payload.items : []);
-      setPaymentMsg('Payment methods synced from Stripe.');
+      setPaymentMsg('Payment methods refreshed.');
     } catch (e) {
-      setError(e.message || 'Failed to sync payment methods.');
+      setError(e.message || 'Could not refresh payment methods.');
     } finally {
       setPaymentBusy(false);
     }
@@ -2962,7 +3047,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
         setActiveTradeRequestListingIds((prev) => Array.from(new Set([...prev, String(targetListing.listing_id)])));
         setAppAlert({
           title: 'Trade Request Sent',
-          message: `Your request for ${targetListing?.title || 'this listing'} is already active. The listing owner can review it in their Trade Inbox.`,
+          message: `Your request for ${targetListing?.title || 'this listing'} is already active. The listing owner can review it in their Trades.`,
           primaryLabel: 'Close',
         });
         return;
@@ -3223,7 +3308,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       const payload = await apiClient.fetchShippingLabelDocument(shipment?.shipment_id, await authContext());
       const labelUrl = String(payload?.label_url || shipment?.label_url || '').trim();
       if (!labelUrl) {
-        Alert.alert('Label unavailable', 'Carrier label URL is not available yet. Please try refresh labels.');
+        Alert.alert('Label unavailable', 'A carrier label is not available yet. Return to the trade to get a shipping label.');
         return;
       }
       await WebBrowser.openBrowserAsync(labelUrl, {
@@ -3448,6 +3533,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
           setCreateImageRoleCheck(null);
           setCreateImageRoleError(e.message || 'Photo checking could not finish. Your photos are safe. Select a category to continue.');
           setCategory('');
+          setSubcategory('');
           if (e.code === 'photo_check_timeout' || /timed out/i.test(e.message || '')) trackExperience('photo_check_timeout', { screen: 'create_listing', properties: { timeout_seconds: 30, image_count: images.length, scope: 'initial_photo_coverage_only' } });
         }
       } finally {
@@ -3632,11 +3718,24 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     if (!authReady()) return;
     let cancelled = false;
     let timer = null;
+    let notificationsInitialized = false;
+    let polling = false;
     async function pollServerNotifications() {
+      if (polling) return;
+      polling = true;
       try {
         const payload = await apiClient.listNotifications(50, await authContext());
         if (cancelled) return;
         const items = Array.isArray(payload?.items) ? payload.items : [];
+        // Existing unread activity belongs in the inbox, not a login-time alert.
+        if (!notificationsInitialized) {
+          for (const notification of items) {
+            const id = String(notification?.notification_id || notification?.id || '');
+            if (id) seenServerNotificationIdsRef.current.add(id);
+          }
+          notificationsInitialized = true;
+          return;
+        }
         for (const notification of items.reverse()) {
           const notificationId = String(notification?.notification_id || notification?.id || '');
           if (!notificationId || seenServerNotificationIdsRef.current.has(notificationId)) continue;
@@ -3652,6 +3751,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
         }
       } catch (e) {
         // Background notification polling should not interrupt the current screen.
+      } finally {
+        polling = false;
       }
     }
     pollServerNotifications();
@@ -3773,10 +3874,12 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     setImages([]);
     setEditImageUrls([]);
     setCategory('');
+    setSubcategory('');
     setItemTitle('');
     setItemDescription('');
     setUserCondition('');
     setItemSize('');
+    setItemSizeDetails(null);
     setTradeNotes('');
     setAnalysisResult(null);
     setCreateListingMode('standard');
@@ -3794,6 +3897,11 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     setListingAssistantError('');
   }
 
+
+  useEffect(() => {
+    setSubcategory(current => validListingSubcategory(category, current)
+      || validListingSubcategory(category, analysisResult?.item_profile?.subcategory) || '');
+  }, [category, analysisResult]);
 
   function orderedCreateImagesForSave() {
     return images.slice(0, 6);
@@ -3835,10 +3943,12 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     setImages([]);
     setEditImageUrls(existingImageUrls);
     setCategory(item?.category || '');
+    setSubcategory(validListingSubcategory(item?.category, item?.subcategory));
     setItemTitle(item?.title || '');
     setItemDescription(listingDescription(item) || '');
     setUserCondition(item?.condition || '');
     setItemSize(item?.size || '');
+    setItemSizeDetails(item?.size_details || null);
     setTradeNotes(item?.wants || '');
     setAnalysisResult(null);
     setWizardStep(2);
@@ -3848,11 +3958,20 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   }
 
   useEffect(() => {
+    if (activeTab !== 'editListing' || !editingListingId) return;
+    const frame = requestAnimationFrame(() => {
+      mainScrollRef.current?.scrollTo?.({ y: 0, animated: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeTab, editingListingId]);
+
+  useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       if (isListingDetailOpen) { closeListingDetails(); return true; }
       if (activeTab === 'offerDetail') { closeOfferDetails(); return true; }
       if (activeTab === 'tradeComposer') { setTradeComposerTarget(null); setActiveTab(tradeComposerReturnTab); return true; }
+      if (activeTab === 'profile' && (profileHasChanges() || securityCurrentPassword || securityNewPassword || securityConfirmPassword)) { leaveProfile(()=>setActiveTab('marketplace')); return true; }
       if (activeTab === 'notifications') { setActiveTab('profile'); return true; }
       if (activeTab === 'editListing' || activeTab === 'create') {
         Alert.alert('Leave listing?', 'Unsaved changes will be discarded.', [
@@ -3865,9 +3984,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       return false;
     });
     return () => listener.remove();
-  }, [activeTab, isListingDetailOpen, tradeComposerReturnTab]);
+  }, [activeTab, isListingDetailOpen, tradeComposerReturnTab, profileQuiz, profileShippingAddresses, profileSection, securityCurrentPassword, securityNewPassword, securityConfirmPassword, subscriptionPlan, subscriptionCycle, subscriptionDraftDirty, profileSaveBusy, securityBusy]);
 
-  function handleTabPress(tab) {
+  function handleTabPress(tab, confirmed = false) {
+    if (activeTab === 'profile' && tab !== 'profile' && !confirmed) { leaveProfile(() => handleTabPress(tab, true)); return; }
     closeListingDetails();
     setSelectedOfferId(null);
     if (!supportBusy) setSupportListing(null);
@@ -3905,7 +4025,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     if (createImageRoleBusy) {
       setAppAlert({
         title: 'Photo Check in Progress',
-        message: 'Gemini is still checking the photo types. This usually takes only a few seconds.',
+        message: 'We’re still checking your photos. This usually takes only a few seconds.',
         primaryLabel: 'OK',
       });
       return;
@@ -3937,7 +4057,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     if (createImageRoleBusy) {
       setAppAlert({
         title: 'Photo Check in Progress',
-        message: 'Wait for Gemini to identify the category and photo types before continuing.',
+        message: 'Wait for us to identify your item and check its photos before continuing.',
         primaryLabel: 'OK',
       });
       return;
@@ -4008,9 +4128,11 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       title: itemTitle.trim() || description || (status === 'Analyzing' ? 'New listing' : `${analysisBrand} ${analysisCategory}`.trim()),
       mode: 'trade',
       category: category || analysisCategory,
+      subcategory: validListingSubcategory(category || analysisCategory, subcategory) || null,
       brand: analysisBrand,
       condition: analysisCondition,
-      size: itemSize || editingListing?.size || null,
+      size: itemSize || null,
+      size_details: itemSizeDetails,
       estimated_value: value,
       city: editingListing?.city || 'Your area',
 	      image: resolvedImageUrls[0] || null,
@@ -4161,7 +4283,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       });
       if (isEditing) {
         const updated = await apiClient.updateListing(editingListingId, payload, await authContext());
-        setNotice(shouldRunAnalysis ? 'Listing updated. AI analysis is running in the background.' : `Listing updated (${String(updated.listing_id || editingListingId).slice(0, 8)}...)`);
+        setNotice(shouldRunAnalysis ? 'Listing updated. We’re analyzing your item. You can continue using the app.' : `Listing updated (${String(updated.listing_id || editingListingId).slice(0, 8)}...)`);
         if (shouldRunAnalysis) {
           setTimeout(loadCloset, 4000);
           setTimeout(loadCloset, 10000);
@@ -4182,7 +4304,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
           setTimeout(loadCloset, 4000);
           return;
         }
-        setNotice('Listing created. AI analysis is running in the background.');
+        setNotice('Listing created. We’re analyzing your item. You can continue using the app.');
         setTimeout(loadCloset, 4000);
         setTimeout(loadCloset, 10000);
       }
@@ -4432,15 +4554,41 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     && (marketplaceFilter !== 'liked' || likedListingIds.includes(String(item?.listing_id || item?.id || '')))
   ));
   useEffect(() => {
+    setMarketGuidance(null);
+    if (activeTab !== 'marketplace' || marketplaceFilter !== 'all' || marketplaceSearch.trim() || marketplaceLoading || marketplacePageLoading || marketplaceHasMore || matchedMarketplaceListings.length >= 6) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await apiClient.marketplaceGuidance(await authContext());
+        if (!cancelled) setMarketGuidance(data);
+      } catch { /* Neutral fallback for unavailable diagnostics. */ }
+    })();
+    return () => { cancelled = true; };
+  }, [activeTab, marketplaceFilter, marketplaceSearch, marketplaceLoading, marketplacePageLoading, marketplaceHasMore, marketplaceListings, myListings, marketplaceActorSubject]);
+  function marketplaceGuidanceAction(action) {
+    if (action === 'search') { marketplaceSearchRef.current = ''; marketplaceSearchRequest.current += 1; setMarketplaceSearch(''); return; }
+    if (action === 'liked') { setMarketplaceFilter('all'); return; }
+    if (action === 'preferences') { setProfileSection('style'); setActiveTab('profile'); return; }
+    if (action === 'inbox') { setActiveTab('inbox'); return; }
+    setClosetReviewOnly(action === 'review');
+    closetSearchRef.current = ''; closetSearchRequest.current += 1; setClosetSearch('');
+    void loadCloset();
+    setActiveTab('closet');
+  }
+  function renderMarketplaceGuidance() {
+    return <MarketplaceGuidance key={marketplaceActorSubject || clerkUserProfile?.id || 'member'} reasons={marketGuidance?.reasons || []} hasMatches={matchedMarketplaceListings.length > 0} onAction={marketplaceGuidanceAction} sessionKey={marketplaceActorSubject || clerkUserProfile?.id || 'member'} />;
+  }
+
+  useEffect(() => {
     if (activeTab !== 'marketplace' || marketplaceLoading || marketplacePageLoading || !marketplaceHasMore) return;
     if (matchedMarketplaceListings.length >= 6) return;
     void loadMoreMarketplace();
   }, [activeTab, marketplaceFilter, marketplaceHasMore, marketplaceLoading, marketplacePageLoading, matchedMarketplaceListings.length]);
   useEffect(() => {
     if (activeTab !== 'closet' || closetLoading || closetPageLoading || !closetHasMore) return;
-    if (myListings.length >= 6) return;
+    if ((closetReviewOnly ? myListings.filter(x => String(x.status).toLowerCase() === 'review').length : myListings.length) >= 6) return;
     void loadMoreCloset();
-  }, [activeTab, closetHasMore, closetLoading, closetPageLoading, myListings.length]);
+  }, [activeTab, closetHasMore, closetLoading, closetPageLoading, myListings.length, closetReviewOnly]);
   const tradeComposerSelectedListings = tradeOfferCandidates
     .filter((listing) => tradeOfferListingIds.includes(listing?.listing_id));
   const tradeComposerTargetValue = Number(tradeComposerTarget?.estimated_value || 0);
@@ -4477,6 +4625,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     && !selectedOfferActionBusy,
   );
   const offerCarouselWidth = Math.max(260, viewportWidth - 46);
+  const profileSubscriptionIsCurrent = Boolean(profileQuiz?.subscription_plan) && subscriptionPlan === normalizeSelectableSubscriptionPlan(profileQuiz.subscription_plan) && subscriptionCycle === (profileQuiz.subscription_billing_cycle || 'monthly') && !subscriptionDraftDirty;
   const createListingReady = images.length >= 1
     && images.length <= 6
     && Boolean(category)
@@ -4486,6 +4635,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   return (
     <SafeAreaView style={[styles.root, activeTab === 'create' && styles.createScreenRoot]} edges={['top', 'right', 'bottom', 'left']}>
       <StatusBar style="dark" />
+      {!appAlert && !shippingPurchase && !keyboardVisible && <ActivityBanner banner={activityBanners[0]} count={activityBanners.length} onDismiss={() => setActivityBanners(dismissActivityBanner)} onView={() => { const action = activityBanners[0]?.action; setActivityBanners(dismissActivityBanner); if (action) handleTabPress(action); }} />}
+
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}>
 	      <ScrollView
 	        ref={mainScrollRef}
 	        style={styles.mainScroll}
@@ -4496,6 +4648,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
             activeTab === 'profile' && styles.profileContentWithFooter,
           ]}
 	        keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
 		        scrollEventThrottle={250}
 		        onScroll={({ nativeEvent }) => {
 		          if (isListingDetailOpen || (activeTab !== 'marketplace' && activeTab !== 'closet')) return;
@@ -4529,7 +4682,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               null
             ) : (
               <>
-                <SectionHeader title="Marketplace" subtitle="CURATED MATCHES" rightText="Refresh" onRightPress={refreshActiveTab} />
+                <SectionHeader title="Marketplace" subtitle="CURATED MATCHES" rightText="Refresh" onRightPress={refreshActiveTab} onHelp={()=>setAppAlert({title:'How matching works',message:MATCHING_EXPLANATION,primaryLabel:'Got it'})} />
                 <TextInput
                   style={styles.input} value={marketplaceSearch} maxLength={120}
                   placeholder="Search title, brand, or category" accessibilityLabel="Search marketplace"
@@ -4562,6 +4715,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
 	                    <Text style={[styles.filterButtonText, marketplaceFilter === 'liked' && styles.filterButtonTextActive]}>Liked</Text>
 	                  </TouchableOpacity>
 	                </View>
+                {!marketplaceSearch.trim() && marketplaceFilter === 'all' ? renderMarketplaceGuidance() : null}
 	                {marketplaceLoading && matchedMarketplaceListings.length === 0 ? (
                   <View style={styles.loadingState}>
                     <ActivityIndicator color={theme.brand} />
@@ -4569,23 +4723,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   </View>
                 ) : matchedMarketplaceListings.length === 0 && !marketplaceHasMore ? (
                   <View style={styles.emptyState}>
-                    <Text style={styles.emptyTitle}>{marketplaceSearch.trim() ? 'No matching search results' : marketplaceFilter === 'liked' ? 'No liked marketplace listings' : 'No matched marketplace listings yet'}</Text>
-                    <Text style={styles.emptyText}>{marketplaceSearch.trim() ? 'Try another title, brand, or category, or clear your search.' : marketplaceFilter === 'liked' ? 'Use the heart on a marketplace listing to save it here.' : 'Create or publish a closet listing to see marketplace items that match your closet.'}</Text>
-                    <TouchableOpacity
-                      style={styles.primaryBtn}
-                      onPress={() => {
-                        if (marketplaceSearch.trim()) {
-                          marketplaceSearchRef.current = ''; marketplaceSearchRequest.current += 1; setMarketplaceSearch('');
-                        } else if (marketplaceFilter === 'liked') {
-                          setMarketplaceFilter('all');
-                        } else {
-                          resetListingForm();
-                          setActiveTab('create');
-                        }
-                      }}
-                    >
-                      <Text style={styles.primaryBtnText}>{marketplaceSearch.trim() ? 'Clear Search' : marketplaceFilter === 'liked' ? 'Show All Listings' : 'Create Listing'}</Text>
-                    </TouchableOpacity>
+                    <Text style={styles.emptyTitle}>{marketplaceEmptyMessage(marketplaceSearch, marketplaceFilter).title}</Text>
+                    {!marketplaceSearch.trim() && marketplaceFilter === 'all' && marketGuidance?.reasons?.length ? <Text style={styles.emptyText}>New matches appear as listings and preferences change.</Text> : <><Text style={styles.emptyText}>{marketplaceEmptyMessage(marketplaceSearch, marketplaceFilter).message}</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryBtn} onPress={() => marketplaceGuidanceAction(marketplaceEmptyMessage(marketplaceSearch, marketplaceFilter).action)}><Text style={styles.primaryBtnText}>{marketplaceEmptyMessage(marketplaceSearch, marketplaceFilter).label}</Text></TouchableOpacity></>}
                   </View>
 	                ) : matchedMarketplaceListings.length === 0 ? (
 	                  <View style={styles.emptyState}>
@@ -4646,6 +4785,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 {!!closetSearch && <TouchableOpacity style={styles.secondaryBtnCompact} accessibilityLabel="Clear closet search" onPress={() => {
                   closetSearchRef.current = ''; closetSearchRequest.current += 1; setClosetSearch('');
                 }}><Text style={styles.secondaryBtnText}>Clear search</Text></TouchableOpacity>}
+                {closetReviewOnly ? <View><Text style={styles.helperText}>Showing listings ready to review</Text><TouchableOpacity accessibilityRole="button" style={styles.secondaryBtnCompact} onPress={() => setClosetReviewOnly(false)}><Text style={styles.secondaryBtnText}>Show all listings</Text></TouchableOpacity>{!closetLoading && !closetHasMore && !myListings.some(item => String(item.status).toLowerCase() === 'review') ? <Text style={styles.emptyText}>No listings are currently ready to review.</Text> : null}</View> : null}
 	                {closetLoading && myListings.length === 0 ? (
                   <View style={styles.loadingState}>
                     <ActivityIndicator color={theme.brand} />
@@ -4655,7 +4795,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   <Text style={styles.emptyText}>{closetSearch.trim() ? 'No matching closet listings. Try another title, brand, or category.' : 'No closet listings yet.'}</Text>
 	                ) : (
 	                  <>
-	                  {myListings.map((item) => {
+	                  {myListings.filter(item => !closetReviewOnly || String(item.status).toLowerCase() === 'review').map((item) => {
 	                    const isPublished = String(item?.status || '').trim().toLowerCase() === 'active';
                     const matchCount = isPublished ? Number(item?.match_count || 0) : null;
                     return (
@@ -4715,8 +4855,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 <View style={styles.editImageGrid}>
                   {editImageUrls.map((imageUrl, index) => (
                     <View key={`${imageUrl}-${index}`} style={styles.editImageTile}>
-                      <Image source={{ uri: imageUrl }} style={styles.editImageThumb} resizeMode="cover" />
-                      {isMannequinImage(editingListing, imageUrl) && <Text style={styles.helperText}>{MANNEQUIN_DISCLAIMER}</Text>}
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open listing photo ${index + 1}`} onPress={() => openExpandedGallery([...editImageUrls, ...images.map(asset => asset.uri)], index)}>
+                        <Image source={{ uri: imageUrl }} style={styles.editImageThumb} resizeMode="cover" />
+                      </TouchableOpacity>
                       <TouchableOpacity style={styles.editImageRemove} onPress={() => removeEditImageAt(index)}>
                         <Text style={styles.editImageRemoveText}>Remove</Text>
                       </TouchableOpacity>
@@ -4724,7 +4865,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   ))}
                   {images.map((asset, index) => (
                     <View key={`${asset?.uri || 'pending'}-${index}`} style={styles.editImageTile}>
-                      <Image source={{ uri: asset.uri }} style={styles.editImageThumb} resizeMode="cover" />
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Open new listing photo ${index + 1}`} onPress={() => openExpandedGallery([...editImageUrls, ...images.map(photo => photo.uri)], editImageUrls.length + index)}>
+                        <Image source={{ uri: asset.uri }} style={styles.editImageThumb} resizeMode="cover" />
+                      </TouchableOpacity>
                       <Text style={styles.editImageBadge}>New</Text>
                       <TouchableOpacity style={styles.editImageRemove} onPress={() => removePendingImageAt(index)}>
                         <Text style={styles.editImageRemoveText}>Remove</Text>
@@ -4739,7 +4882,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 >
                   <Text style={styles.secondaryBtnText}>Add Images</Text>
                 </TouchableOpacity>
-                <Text style={styles.helperText}>New photos are analyzed before saving. Keep at least one image on the listing.</Text>
+                <Text style={styles.helperText}>Tap a photo to open it. Use Rotate to change the viewing angle; saved photos are unchanged. New photos are analyzed before saving. Keep at least one image on the listing.</Text>
               </View>
             ) : null}
 
@@ -4763,8 +4906,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                         {createImageRoleCheck.category.charAt(0).toUpperCase() + createImageRoleCheck.category.slice(1)}
                       </Text>
                     ) : null}
-                    {category && images.length === 0 ? <Text style={styles.helperText}>Add photos and Gemini will assign each image to a view.</Text> : null}
-                    {createImageRoleBusy ? <Text style={styles.helperText}>Checking photo types with Gemini...</Text> : null}
+                    {category && images.length === 0 ? <Text style={styles.helperText}>Add photos so we can identify the item and its different views.</Text> : null}
+                    {createImageRoleBusy ? <Text style={styles.helperText}>Checking your photos...</Text> : null}
                     {createImageRoleCheck?.missing_required?.length > 0 ? (
                       <View style={styles.createGuidanceBlock}>
                         <Text style={styles.createGuidanceRequired}>Add these required photos</Text>
@@ -4862,6 +5005,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                     );
                   })}
                 </View>
+                <ListingSubcategorySelector category={category} value={subcategory} onChange={setSubcategory} styles={styles} />
                 <Text style={styles.label}>Condition</Text>
                 <View style={styles.createConditionRow}>
                   {['NewWithTags', 'New', 'LikeNew'].map((condition) => (
@@ -4877,33 +5021,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   ))}
                 </View>
                 <Text style={styles.label}>Size</Text>
-                {(() => {
-                  const baseOptions = sizeOptionsForCategory(category);
-                  if (baseOptions.length === 0) {
-                    return <Text style={styles.helperText}>Select category first.</Text>;
-                  }
-                  return (
-                    <View style={styles.tagChipRow}>
-                      {baseOptions.map((size) => {
-                        const selected = itemSize === size;
-                        return (
-                          <TouchableOpacity
-                            key={`create-size-${size}`}
-                            style={[styles.tagChip, selected && styles.tagChipActive]}
-                            onPress={() => setItemSize(size)}
-                          >
-                            <Text style={[styles.tagChipText, selected && styles.tagChipTextActive]}>{size}</Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                      {itemSize ? (
-                        <TouchableOpacity style={styles.tagChip} onPress={() => setItemSize('')}>
-                          <Text style={styles.tagChipText}>Clear</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-                  );
-                })()}
+                <ListingSizeSelector brand={editingListing?.analysis?.brand?.name || editingListing?.brand || analysisResult?.brand?.name || ''} category={category} subcategory={subcategory} title={itemTitle} value={itemSize} onChange={setItemSize} sizeDetails={itemSizeDetails} onSizeDetailsChange={setItemSizeDetails} fallbackOptions={sizeOptionsForCategory(category)} styles={styles} />
                 </View>
             )}
 
@@ -5038,6 +5156,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               <>
                 <Text style={styles.label}>Category</Text>
                 <TextInput value={category} onChangeText={setCategory} style={styles.input} placeholder="clothes / shoes / handbag / accessories" />
+                <ListingSubcategorySelector category={category} value={subcategory} onChange={setSubcategory} styles={styles} />
                 <Text style={styles.label}>Title</Text>
                 <TextInput value={itemTitle} onChangeText={setItemTitle} style={[styles.input, styles.multiInput]} multiline />
                 <Text style={styles.label}>Description</Text>
@@ -5057,53 +5176,12 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   ))}
                 </View>
                 <Text style={styles.label}>Size</Text>
-                {(() => {
-                  const categoryForSize = category || editingListing?.analysis?.category || editingListing?.category || '';
-                  const brandForSize = editingListing?.analysis?.brand?.name || editingListing?.brand || analysisResult?.brand?.name || '';
-                  const sizeChartUrl = brandSizeChartUrl(brandForSize, categoryForSize);
-                  const baseOptions = sizeOptionsForCategory(categoryForSize);
-                  const normalizedCurrentSize = String(itemSize || '').trim();
-                  const sizeOptions = normalizedCurrentSize && !baseOptions.includes(normalizedCurrentSize)
-                    ? [...baseOptions, normalizedCurrentSize]
-                    : baseOptions;
-                  if (sizeOptions.length === 0) {
-                    return <Text style={styles.helperText}>Select category first.</Text>;
-                  }
-                  return (
-                    <View style={styles.tagChipRow}>
-                      {sizeOptions.map((size) => {
-                        const selected = itemSize === size;
-                        return (
-                          <TouchableOpacity
-                            key={`listing-size-${size}`}
-                            style={[styles.tagChip, selected && styles.tagChipActive]}
-                            onPress={() => setItemSize(size)}
-                          >
-                            <Text style={[styles.tagChipText, selected && styles.tagChipTextActive]}>{size}</Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                      {itemSize ? (
-                        <TouchableOpacity
-                          style={styles.tagChip}
-                          onPress={() => setItemSize('')}
-                        >
-                          <Text style={styles.tagChipText}>Clear</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                      {sizeChartUrl ? (
-                        <TouchableOpacity
-                          style={[styles.tagChip, styles.sizeChartChip]}
-                          onPress={() => Linking.openURL(sizeChartUrl)}
-                          accessibilityRole="link"
-                          accessibilityLabel={`Open ${brandForSize} size chart`}
-                        >
-                          <Text style={styles.tagChipText}>Size Chart</Text>
-                        </TouchableOpacity>
-                      ) : null}
-                    </View>
-                  );
-                })()}
+                <ListingSizeSelector
+                  brand={editingListing?.analysis?.brand?.name || editingListing?.brand || analysisResult?.brand?.name || ''}
+                  category={category || editingListing?.category || ''} subcategory={subcategory} title={itemTitle}
+                  value={itemSize} onChange={setItemSize} sizeDetails={itemSizeDetails} onSizeDetailsChange={setItemSizeDetails} fallbackOptions={sizeOptionsForCategory(category || editingListing?.category)}
+                  sourceUrl={brandSizeChartUrl(editingListing?.brand || analysisResult?.brand?.name, category)} styles={styles}
+                />
               </>
             )}
 
@@ -5136,7 +5214,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
 
         {activeTab === 'inbox' && (
           <View style={styles.section}>
-            <SectionHeader title="Trade Inbox" subtitle="OFFERS" rightText="Refresh" onRightPress={refreshActiveTab} />
+            <SectionHeader title="Trades" subtitle="OFFERS" rightText="Refresh" onRightPress={refreshActiveTab} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
               {OFFER_FILTERS.map((filter) => {
                 const active = filter === offerFilter;
@@ -5171,7 +5249,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 const offerActionBusy = offerActionBusyById[offerId] || '';
                 return (
                   <View key={offerId} style={styles.offerCardWrap}>
-                    <OfferCard offer={offer} apiBaseUrl={apiBaseUrl} actorSubject={offerActorSubject(offer, marketplaceActorSubject || clerkUserProfile?.id)} onPress={() => openOfferDetails(offerId)} />
+                    <OfferCard offer={offer} shipments={shippingLabelsByOffer[offerId]} apiBaseUrl={apiBaseUrl} actorSubject={offerActorSubject(offer, marketplaceActorSubject || clerkUserProfile?.id)} onPress={() => openOfferDetails(offerId)} />
                     {false && isPending ? (
                       <View style={styles.offerActions}>
                         <Text style={styles.label}>Receive address</Text>
@@ -5245,23 +5323,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                       <View style={styles.labelBlock}>
                         <View style={styles.labelBlockHeader}>
                           <Text style={styles.label}>Shipping labels</Text>
-                          <TouchableOpacity style={styles.secondaryBtnCompact} onPress={() => loadShippingLabelsForOffer(offerId)}>
-                            <Text style={styles.secondaryBtnText}>Refresh Labels</Text>
-                          </TouchableOpacity>
                         </View>
-                        {quote ? (
-                          <Text style={styles.helperText}>
-                            Quote: {quote.carrier || 'USPS'} {quote.service_level || ''}{quote.amount ? ` • ${quote.currency || 'USD'} ${quote.amount}` : ''}
-                          </Text>
-                        ) : null}
                         <View style={styles.actionRow}>
-                          <TouchableOpacity
-                            style={styles.secondaryBtn}
-                            onPress={() => loadShippingQuoteForOffer(offerId)}
-                            disabled={shippingBusy}
-                          >
-                            <Text style={styles.secondaryBtnText}>{shippingBusy ? 'Loading...' : 'Get Shipping Quote'}</Text>
-                          </TouchableOpacity>
                           <TouchableOpacity
                             style={[styles.primaryBtn, shippingBusy && styles.primaryBtnDisabled]}
                             onPress={() => createShippingLabelsForOffer(offerId)}
@@ -5271,12 +5334,12 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                           </TouchableOpacity>
                         </View>
                         {labels.length === 0 ? (
-                          <Text style={styles.helperText}>No labels yet. Get a quote, then create a label.</Text>
+                          <Text style={styles.helperText}>No label yet. Select Get Shipping Label to review and purchase your label.</Text>
                         ) : (
                           labels.map((shipment) => (
                             <View key={shipment.shipment_id} style={styles.shipmentCard}>
                               <Text style={styles.shipmentTitle}>{shipment.carrier} • {shipment.service_level}</Text>
-                              <Text style={styles.shipmentMeta}>Tracking: {shipment.tracking_number || 'pending'}</Text>
+                              {shipment.tracking_number && !String(shipment.tracking_number).startsWith('TRD') ? <Text style={styles.shipmentMeta}>Tracking: {shipment.tracking_number}</Text> : null}
                               <Text style={styles.shipmentMeta}>Status: {shipmentTrackingLabel(shipment)}</Text>
                             {shipment.ship_by ? <Text style={styles.shipmentMeta}>Ship within 5 business days of purchase (by {shipment.ship_by}).</Text> : null}
                             {shipment.label_refresh_available ? <TouchableOpacity style={styles.secondaryBtnCompact} disabled={shippingBusy} onPress={() => createShippingLabelsForOffer(offerId, shipment.label_purchase_id)}><Text style={styles.secondaryBtnText}>Refresh label (30+ days old)</Text></TouchableOpacity> : null}
@@ -5289,9 +5352,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                               ) : null}
                               <Text style={styles.shipmentMeta}>From: {shipment.from_city || ''} {shipment.from_state || ''}</Text>
                               <Text style={styles.shipmentMeta}>To: {shipment.to_city || ''} {shipment.to_state || ''}</Text>
-                              <TouchableOpacity style={styles.primaryBtnCompact} onPress={() => openShippingLabel(shipment)}>
+                              {hasDownloadableShippingLabel(shipment) ? <TouchableOpacity style={styles.primaryBtnCompact} onPress={() => openShippingLabel(shipment)}>
                                 <Text style={styles.primaryBtnText}>Download Label</Text>
-                              </TouchableOpacity>
+                              </TouchableOpacity> : null}
                             </View>
                           ))
                         )}
@@ -5313,15 +5376,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
         {activeTab === 'profile' && (
           <View style={styles.section}>
             <SectionHeader title="Profile" subtitle="SETTINGS" />
-            <HelpSupport buttonStyle={styles.secondaryBtn} textStyle={styles.secondaryBtnText} />
-            <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleTabPress('notifications')}><Text style={styles.secondaryBtnText}>Notifications — View all activity</Text></TouchableOpacity>
-
-            {clerkEnabled ? (
-              <>
-                <Text style={styles.label}>Signed In As</Text>
-                <Text style={styles.helperText}>{clerkUserLabel || 'Authenticated user'}</Text>
-              </>
-            ) : null}
+            <Text style={styles.helperText}>{clerkUserLabel || 'Your account'}</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:profileToolsOpen}} style={styles.secondaryBtnCompact} onPress={() => setProfileToolsOpen(!profileToolsOpen)}><Text style={styles.secondaryBtnText}>Help and activity {profileToolsOpen ? '▴' : '▾'}</Text></TouchableOpacity>
+            {profileToolsOpen ? <><HelpSupport buttonStyle={styles.secondaryBtn} textStyle={styles.secondaryBtnText} /><TouchableOpacity style={styles.secondaryBtn} onPress={() => handleTabPress('notifications')}><Text style={styles.secondaryBtnText}>View all activity</Text></TouchableOpacity></> : null}
 
             <View style={styles.profileSectionGrid}>
               {[
@@ -5336,7 +5393,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   <TouchableOpacity
                     key={section.key}
                     style={[styles.profileSectionButton, active && styles.filterButtonActive]}
-                    onPress={() => setProfileSection(section.key)}
+                    onPress={() => changeProfileSection(section.key)}
                   >
                     <Ionicons name={section.icon} size={18} color={active ? '#fff' : theme.brand} />
                     <Text style={[styles.filterButtonText, active && styles.filterButtonTextActive]}>{section.label}</Text>
@@ -5345,6 +5402,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               })}
             </View>
 
+            <Text style={[styles.offerItemTitle,{marginTop:12}]}>{PROFILE_SECTION_INFO[profileSection]?.[0]}</Text><Text style={styles.helperText}>{PROFILE_SECTION_INFO[profileSection]?.[1]}</Text>
             {profileSection === 'account' ? (
               <>
             <View style={styles.profileDivider} />
@@ -5372,7 +5430,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               autoCapitalize="none" autoCorrect={false} accessibilityLabel="Username"
             />
             <Text style={styles.helperText}>Your public @handle on listings. Letters, numbers, and underscores only.</Text>
-            <Text style={styles.label}>Email Address</Text>
+            <Text style={styles.label}>Contact email</Text>
             <TextInput
               value={profileQuiz?.email || ''}
               onChangeText={(value) => updateProfileStyleField('email', value)}
@@ -5381,7 +5439,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               autoCapitalize="none"
               keyboardType="email-address"
             />
-            <Text style={styles.label}>Phone</Text>
+            <Text style={styles.helperText}>Used for account communications. This does not change your verified sign-in email in Security.</Text>
+            <Text style={styles.label}>Phone (optional)</Text>
             <TextInput
               value={profileQuiz?.shipping_phone || ''}
               onChangeText={(value) => updateProfileStyleField('shipping_phone', value)}
@@ -5389,7 +5448,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               placeholder="Phone number"
               keyboardType="phone-pad"
             />
+            <Text style={styles.helperText}>Used to contact you about shipping.</Text>
             <Text style={styles.label}>Birthday</Text>
+            <Text style={styles.helperText}>Used to confirm you are at least 18. Not displayed on your listings.</Text>
             <BirthdayPicker
               value={profileQuiz?.birthday || ''}
               onChange={(value) => updateProfileStyleField('birthday', value)}
@@ -5397,7 +5458,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
             />
             {!!profileSaveMsg && <Text style={styles.notice}>{profileSaveMsg}</Text>}
             <View style={styles.profileDivider} />
-            <Text style={styles.label}>Notifications</Text>
+            <Text style={styles.label}>Device notifications</Text>
+            <Text style={styles.helperText}>These settings save automatically. Device notifications require permission; activity preferences below control in-app updates too.</Text>
             <View style={styles.modeRow}>
               <TouchableOpacity
                 style={[styles.modeBtn, pushEnabled && styles.modeBtnActive]}
@@ -5413,8 +5475,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               </TouchableOpacity>
             </View>
             <Text style={styles.helperText}>
-              Permission: {titleCase(notificationPermission)}{pushToken ? ' • Push token ready' : ''}
+              Device permission: {titleCase(notificationPermission)}
             </Text>
+            {notificationPermission === 'denied' ? <TouchableOpacity accessibilityRole="button" style={styles.secondaryBtnCompact} onPress={() => Linking.openSettings()}><Text style={styles.secondaryBtnText}>Open device settings</Text></TouchableOpacity> : null}
+            <Text style={styles.label}>Activity preferences</Text>
             <View style={styles.alertPreferenceList}>
               {ALERT_CATEGORIES.map((category) => {
                 const enabled = Boolean(alertPrefs?.[category.key]);
@@ -5433,12 +5497,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 );
               })}
             </View>
-            <TouchableOpacity
-              style={styles.secondaryBtn}
-              onPress={() => sendLocalNotification('Jouft Notifications', 'Push alerts are active on this device.')}
-            >
-              <Text style={styles.secondaryBtnText}>Test Notification</Text>
-            </TouchableOpacity>
+
               </>
             ) : null}
 
@@ -5476,7 +5535,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                     setSecurityBusy(false);
                   }
                 }}>
-                  <Text style={styles.primaryBtnText}>{securityBusy ? 'Updating...' : 'Update Password'}</Text>
+                  <Text style={styles.primaryBtnText}>{securityBusy ? 'Updating...' : 'Update password'}</Text>
                 </TouchableOpacity>
                 {!!profileSaveMsg && <Text style={styles.notice}>{profileSaveMsg}</Text>}
               </>
@@ -5499,13 +5558,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   onPress={() => {
                     const nextGender = option.key;
                     updateProfileStyleField('gender', nextGender);
-                    if (nextGender === 'male') {
-                      updateProfileStyleField('dresses_size', []);
-                      updateProfileStyleField(
-                        'category_preferences',
-                        (Array.isArray(profileQuiz?.category_preferences) ? profileQuiz.category_preferences : []).filter((entry) => entry !== 'Dresses'),
-                      );
-                    }
+
                   }}
                 >
                   <Text style={[styles.modeBtnText, normalizedProfileGender === option.key && styles.modeBtnTextActive]}>{option.label}</Text>
@@ -5513,74 +5566,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               ))}
             </View>
 
-            <Text style={styles.label}>Tops Size</Text>
-            <View style={styles.tagChipRow}>
-              {profileApparelSizeOptions.map((size) => {
-                const selected = normalizeMultiSizeValue(profileQuiz?.tops_size).includes(size);
-                return (
-                  <TouchableOpacity
-                    key={`tops-${size}`}
-                    style={[styles.tagChip, selected && styles.tagChipActive]}
-                    onPress={() => toggleProfileStyleMulti('tops_size', size)}
-                  >
-                    <Text style={[styles.tagChipText, selected && styles.tagChipTextActive]}>{size}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {normalizedProfileGender !== 'male' ? (
-              <>
-                <Text style={styles.label}>Dresses Size</Text>
-                <View style={styles.tagChipRow}>
-                  {profileApparelSizeOptions.map((size) => {
-                    const selected = normalizeMultiSizeValue(profileQuiz?.dresses_size).includes(size);
-                    return (
-                      <TouchableOpacity
-                        key={`dresses-${size}`}
-                        style={[styles.tagChip, selected && styles.tagChipActive]}
-                        onPress={() => toggleProfileStyleMulti('dresses_size', size)}
-                      >
-                        <Text style={[styles.tagChipText, selected && styles.tagChipTextActive]}>{size}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </>
-            ) : null}
-
-            <Text style={styles.label}>Bottoms Size</Text>
-            <View style={styles.tagChipRow}>
-              {profileApparelSizeOptions.map((size) => {
-                const selected = normalizeMultiSizeValue(profileQuiz?.bottoms_size).includes(size);
-                return (
-                  <TouchableOpacity
-                    key={`bottoms-${size}`}
-                    style={[styles.tagChip, selected && styles.tagChipActive]}
-                    onPress={() => toggleProfileStyleMulti('bottoms_size', size)}
-                  >
-                    <Text style={[styles.tagChipText, selected && styles.tagChipTextActive]}>{size}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <Text style={styles.label}>Shoes Size</Text>
-            <View style={styles.tagChipRow}>
-              {profileShoeSizeOptions.map((size) => {
-                const selected = normalizeMultiSizeValue(profileQuiz?.shoes_size).includes(size);
-                return (
-                  <TouchableOpacity
-                    key={`shoes-${size}`}
-                    style={[styles.tagChip, selected && styles.tagChipActive]}
-                    onPress={() => toggleProfileStyleMulti('shoes_size', size)}
-                  >
-                    <Text style={[styles.tagChipText, selected && styles.tagChipTextActive]}>{size}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
+            <ProfileSizeSelect label="Tops sizes" options={profileApparelSizeOptions} value={profileQuiz?.tops_size} onChange={value => updateProfileStyleField('tops_size', value)} styles={styles} />
+            <ProfileSizeSelect label="Dress sizes" options={profileApparelSizeOptions} value={profileQuiz?.dresses_size} onChange={value => updateProfileStyleField('dresses_size', value)} styles={styles} />
+            <ProfileSizeSelect label="Bottoms sizes" options={profileApparelSizeOptions} value={profileQuiz?.bottoms_size} onChange={value => updateProfileStyleField('bottoms_size', value)} styles={styles} />
+            <ProfileSizeSelect label="Shoe sizes (US)" options={profileShoeSizeOptions} value={profileQuiz?.shoes_size} onChange={value => updateProfileStyleField('shoes_size', value)} styles={styles} />
             <Text style={styles.label}>Category Preferences</Text>
             <View style={styles.tagChipRow}>
               {profileCategoryOptions.map((categoryOption) => {
@@ -5596,7 +5585,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 );
               })}
             </View>
-            <Text style={styles.label}>Describe Your Style</Text>
+            <Text style={styles.label}>Describe your style — choose up to 3</Text>
             <View style={styles.tagChipRow}>
               {STYLE_DESCRIPTOR_OPTIONS.map((styleOption) => {
                 const selected = Array.isArray(profileQuiz?.style_descriptors) && profileQuiz.style_descriptors.includes(styleOption);
@@ -5611,7 +5600,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 );
               })}
             </View>
-            <Text style={styles.label}>What Brings You to JOUFT?</Text>
+            <Text style={styles.label}>Your goals — choose up to 2</Text>
             <View style={styles.tagChipRow}>
               {JOUFT_GOAL_OPTIONS.map((goalOption) => {
                 const selected = Array.isArray(profileQuiz?.jouft_goals) && profileQuiz.jouft_goals.includes(goalOption);
@@ -5647,10 +5636,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   <View style={styles.labelBlockHeader}>
                     <Text style={styles.offerLaneLabel}>{entry.label || 'Address'}</Text>
                     <View style={styles.addressActionRow}>
-                      <TouchableOpacity style={styles.secondaryBtnCompact} onPress={() => setExpandedProfileAddressId((current) => current === entry.id ? '' : entry.id)}>
-                        <Text style={styles.secondaryBtnText}>{expandedProfileAddressId === entry.id ? 'Collapse' : 'Edit'}</Text>
+                      <TouchableOpacity style={styles.secondaryBtnCompact} onPress={() => { addressEditBackupRef.current = profileShippingAddresses; setExpandedProfileAddressId(entry.id); }}>
+                        <Text style={styles.secondaryBtnText}>Edit</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.secondaryBtnCompact} onPress={() => setProfileShippingDefault(entry.id)}>
+                      <TouchableOpacity accessibilityRole="button" accessibilityState={{disabled:entry.is_default}} disabled={entry.is_default} style={styles.secondaryBtnCompact} onPress={() => setProfileShippingDefault(entry.id)}>
                         <Text style={styles.secondaryBtnText}>{entry.is_default ? 'Default' : 'Set Default'}</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.secondaryBtnCompact} onPress={() => removeProfileShippingAddress(entry.id)}>
@@ -5719,6 +5708,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                       <TextInput value={entry.country} onChangeText={(value) => updateProfileShippingAddress(entry.id, 'country', value)} style={styles.input} autoCapitalize="characters" accessibilityLabel="Country (US only)" />
                     </View>
                   </View>
+                  <View style={styles.actionRow}><TouchableOpacity style={styles.primaryBtnCompact} disabled={profileSaveBusy} onPress={async()=>{await saveProfileShippingAddresses();}}><Text style={styles.primaryBtnText}>Save addresses</Text></TouchableOpacity><TouchableOpacity style={styles.secondaryBtnCompact} onPress={()=>{if(addressEditBackupRef.current)setProfileShippingAddresses(addressEditBackupRef.current);setExpandedProfileAddressId('');setProfileSaveMsg('');}}><Text style={styles.secondaryBtnText}>Cancel edit</Text></TouchableOpacity></View>
                   </> : (
                     <Text style={styles.profileAddressSummary}>
                       {[entry.full_name, entry.address_line1, entry.address_line2, [entry.city, entry.state, entry.postal_code].filter(Boolean).join(' '), entry.country].filter(Boolean).join('\n') || 'Address details not completed'}
@@ -5735,6 +5725,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               <>
             <View style={styles.profileDivider} />
             <Text style={styles.label}>Subscription</Text>
+            <View style={styles.profileAddressCard}><Text style={styles.offerItemTitle}>Current plan: {SUBSCRIPTION_PLANS.find(plan=>plan.key===normalizeSelectableSubscriptionPlan(profileQuiz?.subscription_plan))?.label || 'Free'}</Text><Text style={styles.helperText}>{titleCase(profileQuiz?.subscription_status || 'free')} · {SUBSCRIPTION_PLANS.find(plan=>plan.key===normalizeSelectableSubscriptionPlan(profileQuiz?.subscription_plan))?.limit || '3 listings / month'}</Text>{profileQuiz?.subscription_renewal_date ? <Text style={styles.helperText}>Next billing date: {new Date(profileQuiz.subscription_renewal_date).toLocaleDateString()}</Text> : null}</View>
             {clerkEnabled ? <TrialInvitation apiBaseUrl={apiBaseUrl} getToken={getBearerToken} styles={styles} onChanged={async () => { const data = await apiClient.fetchProfileQuiz(await authContext()); setProfileQuiz(normalizeProfileQuiz(data)); setSubscriptionPlan(normalizeSelectableSubscriptionPlan(data?.subscription_plan)); }} /> : null}
             <View style={styles.profilePlanList}>
               {SUBSCRIPTION_PLANS.map((plan) => {
@@ -5751,6 +5742,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                       activePlan && styles.profilePlanCardActive,
                     ]}
                     onPress={() => {
+                      setSubscriptionDraftDirty(true);
                       setSubscriptionPlan(plan.key);
                       setProfileSaveMsg('');
                     }}
@@ -5771,6 +5763,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               <TouchableOpacity
                 style={[styles.modeBtn, subscriptionCycle === 'monthly' && styles.modeBtnActive]}
                 onPress={() => {
+                  setSubscriptionDraftDirty(true);
                   setSubscriptionCycle('monthly');
                   setProfileSaveMsg('');
                 }}
@@ -5780,6 +5773,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               <TouchableOpacity
                 style={[styles.modeBtn, subscriptionCycle === 'annual' && styles.modeBtnActive]}
                 onPress={() => {
+                  setSubscriptionDraftDirty(true);
                   setSubscriptionCycle('annual');
                   setProfileSaveMsg('');
                 }}
@@ -5804,7 +5798,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                           <TouchableOpacity
                             key={`subscription-payment-${method.payment_method_id}`}
                             style={[styles.profilePaymentCard, selectedForSubscription && styles.profilePaymentCardSelected]}
-                            onPress={() => setSelectedSubscriptionPaymentMethodId(method.payment_method_id)}
+                            onPress={() => {if(profilePaymentBeforeEditRef.current===null)profilePaymentBeforeEditRef.current=selectedSubscriptionPaymentMethodId;setSubscriptionDraftDirty(true);setSelectedSubscriptionPaymentMethodId(method.payment_method_id)}}
                           >
                             <Text style={styles.offerItemTitle}>
                               {method.label || method.brand || method.method_type || 'Payment Method'}
@@ -5851,7 +5845,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   <Text style={styles.secondaryBtnText}>Add</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.secondaryBtnCompact} onPress={handleSyncPaymentMethods} disabled={paymentBusy}>
-                  <Text style={styles.secondaryBtnText}>Sync from Stripe</Text>
+                  <Text style={styles.secondaryBtnText}>Refresh payment methods</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -5903,6 +5897,11 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
           </View>
         )}
 
+        {activeTab === 'offerDetail' && !selectedOffer ? <View style={styles.offerDetailPanel}>
+          <Text style={styles.offerDetailItemTitle}>{offerDetailRefreshState === 'loading' ? 'Loading current trade details…' : 'Unable to load trade details'}</Text>
+          {offerDetailRefreshState === 'error' ? <TouchableOpacity style={styles.primaryBtn} onPress={() => openOfferDetails(selectedOfferId)}><Text style={styles.primaryBtnText}>Retry</Text></TouchableOpacity> : null}
+          <TouchableOpacity style={styles.secondaryBtn} onPress={closeOfferDetails}><Text style={styles.secondaryBtnText}>Back to Trades</Text></TouchableOpacity>
+        </View> : null}
         {selectedOffer ? (() => {
           const offerId = selectedOffer.offer_id;
           const targetListing = selectedOffer?.target_listing || null;
@@ -5948,7 +5947,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                       <Text style={styles.offerLaneLabel}>Requested Item</Text>
                       <Text style={styles.offerDetailItemTitle} numberOfLines={3}>{targetListing?.title || 'Target listing'}</Text>
                       <Text style={styles.offerDetailItemMeta} numberOfLines={2}>
-                        {targetListing?.brand || 'Unknown'} • SIZE {targetListing?.size || 'N/A'} • {displayConditionLabel(targetListing?.condition || 'unknown')}
+                        {targetListing?.brand || 'Unknown'} • SIZE {listingDisplaySize(targetListing)} • {displayConditionLabel(targetListing?.condition || 'unknown')}
                       </Text>
                     </View>
                   </View>
@@ -5982,7 +5981,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                                   <View style={styles.tradeCandidateCopy}>
                                     <Text style={styles.tradeCandidateBrand}>{listing?.brand || 'Unknown brand'}</Text>
                                     <Text style={styles.tradeCandidateTitle}>{listing?.title || 'Listing'}</Text>
-                                    <Text style={styles.tradeCandidateMeta}>SIZE {listing?.size || 'N/A'} • {displayConditionLabel(listing?.condition)}</Text>
+                                    <Text style={styles.tradeCandidateMeta}>SIZE {listingDisplaySize(listing)} • {displayConditionLabel(listing?.condition)}</Text>
                                     <Text style={styles.tradeCandidateMeta}>Estimated value: ${Number(listing?.estimated_value || 0).toFixed(2)}</Text>
                                     <Text style={styles.offerDetailItemMeta}>{listing?.description || 'No description provided.'}</Text>
                                   </View>
@@ -6053,7 +6052,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                                   ) : null}
                                 </View>
                                 <Text style={styles.offerDetailItemMeta}>
-                                  SIZE {listing?.size || 'N/A'} • {displayConditionLabel(listing?.condition || 'unknown')}
+                                  SIZE {listingDisplaySize(listing)} • {displayConditionLabel(listing?.condition || 'unknown')}
                                 </Text>
                                 {listingDescription(listing) ? (
                                   <Text style={styles.offerChoiceDescription}>{listingDescription(listing)}</Text>
@@ -6124,23 +6123,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                     <View style={styles.offerDetailPanel}>
                       <View style={styles.labelBlockHeader}>
                         <Text style={styles.offerLaneLabel}>Shipping Labels</Text>
-                        <TouchableOpacity style={styles.secondaryBtnCompact} onPress={() => loadShippingLabelsForOffer(offerId)}>
-                          <Text style={styles.secondaryBtnText}>Reload status</Text>
-                        </TouchableOpacity>
                       </View>
-                      {quote ? (
-                        <Text style={styles.helperText}>
-                          Quote: {quote.carrier || 'USPS'} {quote.service_level || ''}{quote.amount ? ` • ${quote.currency || 'USD'} ${quote.amount}` : ''}
-                        </Text>
-                      ) : null}
-                      <View style={styles.actionRow}>
-                        <TouchableOpacity
-                          style={styles.secondaryBtn}
-                          onPress={() => loadShippingQuoteForOffer(offerId)}
-                          disabled={shippingBusy}
-                        >
-                          <Text style={styles.secondaryBtnText}>{shippingBusy ? 'Loading...' : 'Get Shipping Quote'}</Text>
-                        </TouchableOpacity>
+                      {showShippingPurchaseControls(labels) ? <View style={styles.actionRow}>
                         <TouchableOpacity
                           style={[styles.primaryBtn, shippingBusy && styles.primaryBtnDisabled]}
                           onPress={() => createShippingLabelsForOffer(offerId)}
@@ -6148,14 +6132,14 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                         >
                           <Text style={styles.primaryBtnText}>{shippingBusy ? 'Creating...' : 'Get shipping label'}</Text>
                         </TouchableOpacity>
-                      </View>
+                      </View> : null}
                       {labels.length === 0 ? (
-                        <Text style={styles.helperText}>No labels yet. Get a quote, then create a label.</Text>
+                        <Text style={styles.helperText}>No label yet. Select Get Shipping Label to review and purchase your label.</Text>
                       ) : (
                         labels.map((shipment) => (
                           <View key={`${offerId}-${shipment.shipment_id}`} style={styles.shipmentCard}>
                             <Text style={styles.shipmentTitle}>{shipment.carrier} • {shipment.service_level}</Text>
-                            <Text style={styles.shipmentMeta}>Tracking: {shipment.tracking_number || 'pending'}</Text>
+                            {shipment.tracking_number && !String(shipment.tracking_number).startsWith('TRD') ? <Text style={styles.shipmentMeta}>Tracking: {shipment.tracking_number}</Text> : null}
                             <Text style={styles.shipmentMeta}>Status: {shipmentTrackingLabel(shipment)}</Text>
                             {shipment.ship_by ? <Text style={styles.shipmentMeta}>Ship within 5 business days of purchase (by {shipment.ship_by}).</Text> : null}
                             {shipment.label_refresh_available ? <TouchableOpacity style={styles.secondaryBtnCompact} disabled={shippingBusy} onPress={() => createShippingLabelsForOffer(offerId, shipment.label_purchase_id)}><Text style={styles.secondaryBtnText}>Refresh label (30+ days old)</Text></TouchableOpacity> : null}
@@ -6166,9 +6150,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                             {shipment.tracking_eta ? (
                               <Text style={styles.shipmentMeta}>Estimated delivery: {shipment.tracking_eta}</Text>
                             ) : null}
-                            <TouchableOpacity style={styles.primaryBtnCompact} onPress={() => openShippingLabel(shipment)}>
+                            {hasDownloadableShippingLabel(shipment) ? <TouchableOpacity style={styles.primaryBtnCompact} onPress={() => openShippingLabel(shipment)}>
                               <Text style={styles.primaryBtnText}>Download Label</Text>
-                            </TouchableOpacity>
+                            </TouchableOpacity> : <Text style={styles.helperText}>Get a shipping label to download it.</Text>}
                           </View>
                         ))
                       )}
@@ -6218,7 +6202,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                       <Text style={styles.offerLaneLabel}>You want</Text>
                       <Text style={styles.offerDetailItemTitle} numberOfLines={2}>{tradeComposerTarget?.title || 'Target listing'}</Text>
                       <Text style={styles.offerDetailItemMeta} numberOfLines={1}>
-                        {tradeComposerTarget?.brand || 'Unknown'} • SIZE {tradeComposerTarget?.size || 'N/A'} • {displayConditionLabel(tradeComposerTarget?.condition || 'unknown')}
+                        {tradeComposerTarget?.brand || 'Unknown'} • SIZE {listingDisplaySize(tradeComposerTarget)} • {displayConditionLabel(tradeComposerTarget?.condition || 'unknown')}
                       </Text>
                     </View>
                   </View>
@@ -6248,7 +6232,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                               <Text style={styles.tradeCandidateBrand} numberOfLines={1}>{listing?.brand || 'Unknown brand'}</Text>
                               <Text style={styles.tradeCandidateTitle} numberOfLines={3}>{listing?.title || 'Listing'}</Text>
                               <Text style={styles.tradeCandidateMeta} numberOfLines={2}>
-                                SIZE {listing?.size || 'N/A'} • {displayConditionLabel(listing?.condition || 'unknown')} • {titleCase(listing?.category || 'item')}
+                                SIZE {listingDisplaySize(listing)} • {displayConditionLabel(listing?.condition || 'unknown')} • {titleCase(listing?.category || 'item')}
                               </Text>
                             </View>
                             <View style={[styles.tradeCheck, checked && styles.tradeCheckActive]}>
@@ -6271,7 +6255,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                           <View style={styles.tradeTargetCopy}>
                             <Text style={styles.offerItemTitle} numberOfLines={2}>{listing?.title || 'Listing'}</Text>
                             <Text style={styles.offerItemMeta} numberOfLines={2}>
-                              {listing?.brand || 'Unknown'} • SIZE {listing?.size || 'N/A'} • {displayConditionLabel(listing?.condition || 'unknown')}
+                              {listing?.brand || 'Unknown'} • SIZE {listingDisplaySize(listing)} • {displayConditionLabel(listing?.condition || 'unknown')}
                             </Text>
                           </View>
                         </View>
@@ -6308,18 +6292,18 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
           </View>
         </View>
       </Modal>
-      {activeTab === 'profile' ? (
-        <View style={styles.profileSaveFooter}>
-          <View style={styles.createListingFooterCopy}>
+      {activeTab === 'profile' && profileSection !== 'security' ? (
+        <View style={[styles.profileSaveFooter, stackMobileActions && styles.stackedActionFooter]}>
+          <View style={[styles.createListingFooterCopy, stackMobileActions && styles.stackedFooterCopy]}>
             <Text style={styles.offerLaneLabel}>{titleCase(profileSection)}</Text>
-            <Text style={styles.createListingFooterStatus} numberOfLines={1}>
-              {profileSaveMsg || 'Review your changes before saving'}
+            <Text style={styles.createListingFooterStatus} numberOfLines={2}>
+              {profileSaveBusy ? 'Saving…' : profileSaveMsg || (profileHasChanges() || subscriptionDraftDirty ? 'Unsaved changes' : 'Your saved settings')}
             </Text>
           </View>
           <TouchableOpacity
-            style={[styles.primaryBtnCompact, styles.profileSaveFooterButton, profileSaveBusy && styles.primaryBtnDisabled]}
+            style={[styles.primaryBtnCompact, styles.profileSaveFooterButton, stackMobileActions && styles.stackedFooterButton, (profileSaveBusy || (profileSection === 'subscription' && profileSubscriptionIsCurrent)) && styles.primaryBtnDisabled]}
             onPress={saveActiveProfileSection}
-            disabled={profileSaveBusy}
+            disabled={profileSaveBusy || (profileSection === 'subscription' && profileSubscriptionIsCurrent)}
           >
             {profileSaveBusy ? (
               <ActivityIndicator color="#fff" size="small" />
@@ -6328,29 +6312,29 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 {profileSection === 'shipping'
                   ? 'Save Addresses'
                   : profileSection === 'subscription'
-                    ? (subscriptionPlan === 'free' ? 'Use Free Plan' : 'Activate Plan')
-                    : 'Save'}
+                    ? (profileSubscriptionIsCurrent ? 'Current plan' : subscriptionPlan === 'free' ? 'Use Free Plan' : 'Activate Plan')
+                    : profileSection === 'style' ? 'Save preferences' : 'Save account'}
               </Text>
             )}
           </TouchableOpacity>
         </View>
       ) : null}
       {activeTab === 'create' && !editingListingId && createListingMode !== 'chat' ? (
-        <View style={styles.createListingFooter}>
-          <View style={styles.createListingFooterCopy}>
+        <View style={[styles.createListingFooter, stackMobileActions && styles.stackedActionFooter]}>
+          <View style={[styles.createListingFooterCopy, stackMobileActions && styles.stackedFooterCopy]}>
             <Text style={styles.offerLaneLabel}>Listing setup</Text>
-            <Text style={styles.createListingFooterStatus} numberOfLines={1}>
+            <Text style={styles.createListingFooterStatus} numberOfLines={2}>
               {createListingMode === 'chat'
                 ? `${images.length}/6 photos • ${category || 'category'} • ${userCondition ? displayConditionLabel(userCondition) : 'condition'}`
                 : wizardStep === 1
                 ? `${images.length}/6 photos • ${category ? `${category} detected` : 'identifying category'}`
                 : createListingReady
-                  ? 'Ready for AI analysis'
+                  ? 'Ready to analyze your item'
                   : `${category || 'category'} • ${userCondition ? displayConditionLabel(userCondition) : 'condition'} • ${itemSize || 'size'}`}
             </Text>
           </View>
           <TouchableOpacity
-            style={[styles.primaryBtnCompact, styles.createListingFooterButton, ((createListingMode === 'chat' ? listingChatStage !== 'collect' || !createListingReady || createImageRoleBusy : wizardStep === 1 ? images.length < 1 || createImageRoleBusy : !createListingReady) || loading) && styles.primaryBtnDisabled]}
+            style={[styles.primaryBtnCompact, styles.createListingFooterButton, stackMobileActions && styles.stackedFooterButton, ((createListingMode === 'chat' ? listingChatStage !== 'collect' || !createListingReady || createImageRoleBusy : wizardStep === 1 ? images.length < 1 || createImageRoleBusy : !createListingReady) || loading) && styles.primaryBtnDisabled]}
             onPress={createListingMode === 'chat' ? reviewChatListing : wizardStep === 1 ? continueCreatePhotoStep : submitCreateListingWithPhotoCheck}
             disabled={(createListingMode === 'chat' ? listingChatStage !== 'collect' || !createListingReady || createImageRoleBusy : wizardStep === 1 ? images.length < 1 || createImageRoleBusy : !createListingReady) || loading}
           >
@@ -6359,8 +6343,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
         </View>
       ) : null}
       {tradeComposerTarget ? (
-        <View style={styles.tradeComposerFooter}>
-          <View style={styles.tradeComposerFooterCopy}>
+        <View style={[styles.tradeComposerFooter, stackMobileActions && styles.stackedActionFooter]}>
+          <View style={[styles.tradeComposerFooterCopy, stackMobileActions && styles.stackedFooterCopy]}>
             <Text style={styles.offerLaneLabel}>{tradeComposerStep === 'review' ? 'Shipping if accepted' : 'Selected'}</Text>
             <Text style={styles.tradeComposerFooterValue}>
               {tradeComposerStep === 'review'
@@ -6369,7 +6353,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
             </Text>
           </View>
           <TouchableOpacity
-            style={[styles.primaryBtnCompact, styles.tradeComposerFooterButton, (!tradeComposerWithinBand || tradeOfferBusy) && styles.primaryBtnDisabled]}
+            style={[styles.primaryBtnCompact, styles.tradeComposerFooterButton, stackMobileActions && styles.stackedFooterButton, (!tradeComposerWithinBand || tradeOfferBusy) && styles.primaryBtnDisabled]}
             onPress={tradeComposerStep === 'review' ? submitTradeOffer : reviewTradeOffer}
             disabled={!tradeComposerWithinBand || tradeOfferBusy}
           >
@@ -6380,8 +6364,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
         </View>
       ) : null}
       {selectedOffer && selectedOfferStatus === 'proposed' && selectedOfferIsSender ? (
-        <View style={styles.offerPersistentFooter}>
-          <View style={styles.offerPersistentSummary}>
+        <View style={[styles.offerPersistentFooter, stackMobileActions && styles.stackedActionFooter]}>
+          <View style={[styles.offerPersistentSummary, stackMobileActions && styles.stackedFooterCopy]}>
             <Text style={styles.offerLaneLabel}>Shipping if accepted</Text>
             <Text style={styles.offerPersistentAmount}>
               {selectedOfferQuote?.status === 'quoted' && selectedOfferQuote?.amount
@@ -6394,7 +6378,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               {selectedOfferChoice?.title || 'Select an offered item'}
             </Text>
           </View>
-          <View style={styles.offerPersistentActions}>
+          <View style={[styles.offerPersistentActions, stackMobileActions && styles.stackedFooterActions]}>
             <TouchableOpacity
               style={[styles.secondaryBtnCompact, styles.offerPersistentButton, selectedOfferActionBusy && styles.primaryBtnDisabled]}
               onPress={() => respondToOffer(selectedOffer.offer_id, 'declined')}
@@ -6474,6 +6458,12 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
           </View>
         </View>
       </Modal>
+      <ShippingPurchaseDialog purchase={shippingPurchase} onDecision={(confirmed) => {
+        const resolve = shippingPurchaseResolver.current;
+        shippingPurchaseResolver.current = null;
+        setShippingPurchase(null);
+        if (resolve) resolve(confirmed);
+      }} />
       <Modal
         visible={Boolean(appAlert)}
         animationType="fade"
@@ -6573,6 +6563,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
             <Text style={styles.galleryModalCount}>
               {selectedGalleryImages.length > 0 ? `${selectedGalleryIndex + 1} / ${selectedGalleryImages.length}` : ''}
             </Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Rotate photo clockwise" style={[styles.secondaryBtnCompact, styles.galleryModalCloseButton]} onPress={() => setGalleryRotations(previous => ({ ...previous, [selectedGalleryIndex]: ((previous[selectedGalleryIndex] || 0) + 90) % 360 }))}>
+              <Text style={styles.secondaryBtnText}>Rotate ↻</Text>
+            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.secondaryBtnCompact, styles.galleryModalCloseButton]}
               onPress={closeExpandedGallery}
@@ -6591,6 +6584,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               style={styles.galleryModalCarousel}
               onLayout={({ nativeEvent }) => {
                 const width = nativeEvent.layout.width;
+                const height = nativeEvent.layout.height;
+                if (height > 0) setExpandedGalleryHeight(height);
                 if (width > 0 && width !== expandedGalleryWidth) {
                   expandedGalleryNeedsPosition.current = true;
                   setExpandedGalleryWidth(width);
@@ -6612,7 +6607,12 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
             >
               {selectedGalleryImages.map((src, idx) => (
                 <View key={`${src}-${idx}`} style={[styles.galleryModalSlide, { width: expandedGalleryWidth }]}>
-                  <Image source={{ uri: src }} style={styles.galleryModalImage} resizeMode="contain" />
+                  <Image source={{ uri: src }} style={[styles.galleryModalImage, {
+                    flex: 0,
+                    width: (galleryRotations[idx] || 0) % 180 ? expandedGalleryHeight : expandedGalleryWidth,
+                    height: (galleryRotations[idx] || 0) % 180 ? expandedGalleryWidth : expandedGalleryHeight,
+                    transform: [{ rotate: `${galleryRotations[idx] || 0}deg` }],
+                  }]} resizeMode="contain" />
                 </View>
               ))}
             </ScrollView>
@@ -6625,15 +6625,16 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
           </View>}
         </SafeAreaView></SafeAreaProvider>
       </Modal>
+      </KeyboardAvoidingView>
       {/* Keep the launcher in the footer's coordinate space. The safe-area
           padding and navigation height are then handled by normal layout. */}
       <View>
-      {activeTab !== 'create' && <View pointerEvents="box-none" style={styles.appAssistantLauncherRow}><TouchableOpacity style={styles.appAssistantLauncher} onPress={() => setAppAssistantOpen(true)} accessibilityRole="button" accessibilityLabel="Open Jouft assistant">
+      {!keyboardVisible && activeTab !== 'create' && <View pointerEvents="box-none" style={styles.appAssistantLauncherRow}><TouchableOpacity style={styles.appAssistantLauncher} onPress={() => setAppAssistantOpen(true)} accessibilityRole="button" accessibilityLabel="Open Jouft assistant">
         <View style={styles.appAssistantLogoJ} pointerEvents="none" accessible={false}>
           <Image source={JOUFT_LOGO_IMAGE} style={styles.appAssistantLogoImage} resizeMode="stretch" accessible={false} />
         </View>
       </TouchableOpacity></View>}
-      {!tradeComposerTarget && !selectedOffer && activeTab !== 'create' ? (
+      {!keyboardVisible && !tradeComposerTarget && !selectedOffer && activeTab !== 'create' ? (
         <View style={styles.tabContainer}>
           {TABS.map((tab) => (
             <AppTabButton key={tab} tab={tab} activeTab={activeTab === 'editListing' ? 'closet' : activeTab} onPress={handleTabPress} />
@@ -7158,6 +7159,7 @@ function ClerkAuthScreen() {
               style={styles.authModalScroll}
               contentContainerStyle={styles.authModalContent}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             >
               <View style={[styles.authCard, styles.authModalCard]}>
                 <View style={styles.authPanelHeader}>
@@ -7921,7 +7923,7 @@ const styles = StyleSheet.create({
   tabButtonIcon: {
     marginBottom: 2,
   },
-  tabButtonText: { color: '#4a4139', fontSize: 10, letterSpacing: 0.8, fontWeight: '700', textTransform: 'uppercase' },
+  tabButtonText: { width: '100%', color: '#4a4139', fontSize: 10, lineHeight: 14, letterSpacing: 0, fontWeight: '600', textAlign: 'center', flexShrink: 1 },
   tabButtonTextActive: { color: '#fff' },
 
 	  section: {
@@ -8052,8 +8054,8 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     color: theme.text,
-    fontSize: 31,
-    lineHeight: 35,
+    fontSize: 23.25,
+    lineHeight: 26.25,
     fontFamily: fonts.display,
   },
 	  headerAction: {
@@ -8314,6 +8316,8 @@ const styles = StyleSheet.create({
   offerTitle: { color: '#171511', fontSize: 18, lineHeight: 23, fontFamily: fonts.display },
   offerMeta: { color: '#574f46', fontSize: 12 },
   offerStatusBadge: {
+    maxWidth: '55%',
+    flexShrink: 1,
     borderWidth: 1,
     borderColor: '#d8c8b8',
     backgroundColor: '#f7f0e8',
@@ -9487,6 +9491,10 @@ const styles = StyleSheet.create({
     borderTopColor: theme.line,
     backgroundColor: '#fff',
   },
+  stackedActionFooter: { flexDirection: 'column', alignItems: 'stretch', gap: 8 },
+  stackedFooterCopy: { flex: 0, width: '100%' },
+  stackedFooterButton: { width: '100%', alignSelf: 'stretch', minWidth: 0 },
+  stackedFooterActions: { width: '100%', flexWrap: 'wrap' },
   profileSaveFooterButton: {
     minWidth: 126,
     minHeight: 44,
@@ -9593,7 +9601,7 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
 
-  label: { fontSize: 11, color: '#6c6359', fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  label: { fontSize: 12, lineHeight: 18, color: '#6c6359', fontWeight: '600', letterSpacing: 0.2 },
 	  input: {
 	    borderWidth: 1,
 	    borderColor: 'rgba(31, 26, 23, 0.18)',
@@ -9654,6 +9662,8 @@ const styles = StyleSheet.create({
 
   modeRow: { flexDirection: 'row', gap: 8, marginVertical: 2 },
 	  modeBtn: {
+    flexShrink: 1,
+    justifyContent: 'center',
 	    flex: 1,
 	    borderWidth: 1,
 	    borderColor: theme.line,
@@ -9665,10 +9675,12 @@ const styles = StyleSheet.create({
 	    justifyContent: 'center',
 	  },
 	  modeBtnActive: { borderColor: theme.brand, backgroundColor: theme.brand },
-	  modeBtnText: { color: theme.text, fontWeight: '600', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1.2 },
+	  modeBtnText: { color: theme.text, fontWeight: '600', fontSize: 12, lineHeight: 18, textAlign: 'center', letterSpacing: 0.1, flexShrink: 1 },
 	  modeBtnTextActive: { color: '#fff' },
 
 	  primaryBtn: {
+    flexShrink: 1,
+    justifyContent: 'center',
 	    backgroundColor: '#111',
 	    borderRadius: 0,
 	    borderWidth: 1,
@@ -9678,8 +9690,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     alignItems: 'center',
 	  },
-	  primaryBtnText: { color: '#fff', fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase', fontSize: 12 },
+	  primaryBtnText: { color: '#fff', fontWeight: '600', letterSpacing: 0.2, fontSize: 13, lineHeight: 19, textAlign: 'center', flexShrink: 1 },
 	  secondaryBtn: {
+    flexShrink: 1,
+    justifyContent: 'center',
 	    borderRadius: 0,
 	    borderWidth: 1,
 	    borderColor: theme.line,
@@ -9690,6 +9704,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
 	  primaryBtnCompact: {
+    minHeight: 44,
+    justifyContent: 'center',
+    maxWidth: '100%',
 	    alignSelf: 'flex-start',
 	    marginTop: 6,
 	    backgroundColor: '#111',
@@ -9704,6 +9721,9 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
 	  secondaryBtnCompact: {
+    minHeight: 44,
+    justifyContent: 'center',
+    maxWidth: '100%',
 	    borderRadius: 0,
 	    borderWidth: 1,
 	    borderColor: theme.line,
@@ -9740,8 +9760,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 0,
   },
-	  secondaryBtnText: { color: theme.text, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase', fontSize: 12 },
-  actionRow: { flexDirection: 'row', gap: 8, marginTop: 4 },
+	  secondaryBtnText: { color: theme.text, fontWeight: '600', letterSpacing: 0.1, fontSize: 12, lineHeight: 18, textAlign: 'center', flexShrink: 1 },
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
   tradeCandidateRow: {
     flexDirection: 'row',
     alignItems: 'center',

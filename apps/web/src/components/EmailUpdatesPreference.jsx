@@ -29,7 +29,7 @@ export default function EmailUpdatesPreference({ apiBaseUrl, apiKey, clerkEnable
     finally { setBusy(false) }
   }
   return <section style={{ margin: '20px 0' }} aria-label="Email updates">
-    <h3>Email updates</h3>
+    <h3>Email updates</h3><p className="tiny-note">Changes here save immediately; you do not need to save your account.</p>
     <p>Receive a daily feed of new marketplace matches for your listings. No email is sent when there are no new matches.</p>
     {subscribed !== null && <button className="ghost small" type="button" disabled={busy} onClick={update}>
       {busy ? 'Saving…' : subscribed ? 'Unsubscribe from email updates' : 'Subscribe to email updates'}

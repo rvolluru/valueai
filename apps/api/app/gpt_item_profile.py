@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+from .listing_subcategories import ALL_SUBCATEGORIES, SUBCATEGORIES, analysis_subcategory
+from .shipping_estimates import default_packed_dimensions, positive_number
 from PIL import Image
 
 from brand.types import ImageInput
@@ -883,6 +885,7 @@ class GptItemProfiler:
                     "type": "string",
                     "enum": ["clothes", "shoes", "handbag", "accessories"],
                 },
+                "subcategory": {"type": ["string", "null"], "enum": [None, *ALL_SUBCATEGORIES]},
                 "candidate_brand": {"type": ["string", "null"]},
                 "candidate_model": {"type": ["string", "null"]},
                 "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
@@ -1057,16 +1060,18 @@ class GptItemProfiler:
                             "enum": ["light", "medium", "heavy", "oversize", "unclear"],
                         },
                         "estimated_weight_oz": {"type": ["number", "null"]},
+                        **{f"estimated_{axis}_in": {"type": ["number", "null"]} for axis in ("length", "width", "height")},
                         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
                         "rationale": {"type": "string"},
                     },
-                    "required": ["item_type", "weight_class", "estimated_weight_oz", "confidence", "rationale"],
+                    "required": ["item_type", "weight_class", "estimated_weight_oz", "estimated_length_in", "estimated_width_in", "estimated_height_in", "confidence", "rationale"],
                 },
             },
             "required": [
                 "model_identification",
                 "listing_description",
                 "category",
+                "subcategory",
                 "candidate_brand",
                 "candidate_model",
                 "confidence",
@@ -1139,6 +1144,7 @@ class GptItemProfiler:
         valuation_context = {
             "user_condition": condition_grade,
             "category": gemini_profile.get("category"),
+            "subcategory": gemini_profile.get("subcategory"),
             "candidate_brand": gemini_profile.get("candidate_brand"),
             "candidate_model": gemini_profile.get("candidate_model"),
             "model_identification": gemini_profile.get("model_identification"),
@@ -1293,15 +1299,16 @@ class GptItemProfiler:
                     "1stdibs, Fashionphile. Use Bergdorf Goodman for retail/MSRP context. De-prioritize eBay unless needed.\n"
                     "3) Compute resale pricing specifically for the identified category/model and current item condition.\n"
                     "4) Provide a resale breakdown including median and range by condition when available.\n"
-                    "5) Estimate packaged shipping weight from the item type and visible bulk.\n"
+                    "5) Estimate packed weight in ounces and outside packed dimensions in inches (estimated_length_in, estimated_width_in, estimated_height_in), including protective packaging and included original boxes, from the item type and visible bulk. Use null if unknown.\n"
                     "6) Return ONLY JSON. No prose.\n\n"
                     "JSON keys required:\n"
-                    "category, candidate_brand, candidate_model, listing_description, confidence, visual_signatures, grounding_sources, "
+                    "category, subcategory, candidate_brand, candidate_model, listing_description, confidence, visual_signatures, grounding_sources, "
                     "dupe_risk_assessment, why_not_fast_fashion, model_identification, authenticity_screen, visual_condition_assessment, "
                     "retail_price_estimate, resale_price_estimate, resale_price_breakdown, receipt_present, expected_auth_docs, shipping_profile.\n"
                     "For resale_price_breakdown include rows close to: Good/Pre-owned Condition, "
                     "High-End/Excellent Condition, Original Retail Value (or closest equivalent labels).\n"
-                    "Use numeric prices whenever possible; include rationale and confidence."
+                    "Use numeric prices whenever possible; include rationale and confidence. "
+                    f"Classify subcategory using only the category-specific vocabulary {json.dumps(SUBCATEGORIES)}. Use null if unclear."
                 )
             }
         )
@@ -1358,7 +1365,7 @@ class GptItemProfiler:
                     "Use the grounded evidence below to produce final structured output.\n\n"
                     f"Grounded evidence:\n{grounded_text}\n\n"
                     "Return ONLY a JSON object with keys exactly:\n"
-                    "category, candidate_brand, candidate_model, listing_description, confidence, visual_signatures, grounding_sources, "
+                    "category, subcategory, candidate_brand, candidate_model, listing_description, confidence, visual_signatures, grounding_sources, "
                     "dupe_risk_assessment, why_not_fast_fashion, model_identification, authenticity_screen, visual_condition_assessment, "
                     "retail_price_estimate, resale_price_estimate, resale_price_breakdown, receipt_present, expected_auth_docs, shipping_profile.\n"
                     "For visual_condition_assessment, copy condition and accessory evidence from the grounded evidence into "
@@ -1367,7 +1374,8 @@ class GptItemProfiler:
                     "wear_level, box_included, dust_bag_included, new_in_box_signal, pricing_tier, confidence, or evidence. "
                     "Use evidence as short bullet-like strings such as 'original tag attached', 'original branded box visible', "
                     "'pristine soles', or 'no visible wear'. Keep user-provided condition separate from visual evidence in the rationale. "
-                    "For shipping_profile, estimate packaged shipping weight in ounces from item_type and visible bulk. "
+                    "For shipping_profile, estimate packed shipping weight in ounces and outside packed length, width and height in inches (estimated_length_in, estimated_width_in, estimated_height_in). Include protective packaging and any included original box. These are estimates, not measured dimensions; use null if unknown. "
+                    f"Classify subcategory using only {json.dumps(SUBCATEGORIES)} for its category; use null if unclear. "
                     "Use numeric values for estimated_price/ranges whenever possible. No markdown, no prose."
                 )
             }
@@ -1710,14 +1718,14 @@ class GptItemProfiler:
                     "Conflict resolution context:\n"
                     f"{conflict_text}\n\n"
                     "Now return ONLY a strict JSON object with keys exactly: "
-                    "category, candidate_brand, candidate_model, listing_description, confidence, visual_signatures, grounding_sources, "
+                    "category, subcategory, candidate_brand, candidate_model, listing_description, confidence, visual_signatures, grounding_sources, "
                     "dupe_risk_assessment, why_not_fast_fashion, model_identification, authenticity_screen, visual_condition_assessment, "
                     "retail_price_estimate, resale_price_estimate, resale_price_breakdown, receipt_present, expected_auth_docs, shipping_profile. "
-                    "For shipping_profile, estimate packaged shipping weight in ounces from item_type and visible bulk. "
+                    "For shipping_profile, estimate packed shipping weight in ounces and outside packed length, width and height in inches (estimated_length_in, estimated_width_in, estimated_height_in). Include protective packaging and any included original box. These are estimates, not measured dimensions; use null if unknown. "
                     "For resale_price_breakdown, include these rows when available from sources: "
                     "'Good/Pre-owned Condition', 'High-End/Excellent Condition', and 'Original Retail Value'. "
                     "If an exact row is unavailable, include the closest equivalent label and provide rationale. "
-                    "No markdown, no prose."
+                    f"Classify subcategory using only {json.dumps(SUBCATEGORIES)} for its category; use null if unclear. No markdown, no prose."
                 )
             }
         )
@@ -2247,6 +2255,7 @@ class GptItemProfiler:
     def _normalize_profile_shape(self, data: dict[str, Any]) -> dict[str, Any]:
         normalized = dict(data)
         normalized["category"] = self._normalize_category(normalized.get("category"))
+        normalized["subcategory"] = analysis_subcategory(normalized["category"], normalized)
         normalized["candidate_brand"] = self._as_nullable_str(normalized.get("candidate_brand"))
         normalized["candidate_model"] = self._as_nullable_str(normalized.get("candidate_model"))
         normalized["listing_description"] = self._as_nullable_str(normalized.get("listing_description"))
@@ -2368,7 +2377,11 @@ class GptItemProfiler:
         normalized_class = weight_class.strip().casefold().replace("-", "_").replace(" ", "_") if weight_class else "unclear"
         if normalized_class not in {"light", "medium", "heavy", "oversize", "unclear"}:
             normalized_class = self._shipping_weight_class(weight)
+        dimensions = default_packed_dimensions(item_type, category, model_identification) or {}
         return {
+            **{f"estimated_{axis}_in": positive_number(data.get(f"estimated_{axis}_in"))
+               or dimensions.get(axis) for axis in ("length", "width", "height")},
+            "dimensions_source": "analysis" if all(positive_number(data.get(f"estimated_{axis}_in")) for axis in ("length", "width", "height")) else "category_estimate",
             "item_type": item_type or "unknown",
             "weight_class": normalized_class,
             "estimated_weight_oz": weight,
@@ -2381,7 +2394,7 @@ class GptItemProfiler:
     def _coerce_weight_oz(value: Any) -> float | None:
         if isinstance(value, (int, float)):
             weight = float(value)
-            return round(weight, 2) if 1 <= weight <= 240 else None
+            return round(weight, 2) if positive_number(weight) is not None else None
         if isinstance(value, str):
             text = value.strip().lower()
             match = re.search(r"(\d+(?:\.\d+)?)", text)
@@ -2390,7 +2403,7 @@ class GptItemProfiler:
             amount = float(match.group(1))
             if "lb" in text or "pound" in text:
                 amount *= 16
-            return round(amount, 2) if 1 <= amount <= 240 else None
+            return round(amount, 2) if positive_number(amount) is not None else None
         return None
 
     def _infer_shipping_item_type(self, *, category: Any, model_identification: Any, visual_signatures: Any) -> str:

@@ -4,7 +4,7 @@ export default function TradeItemPicker({ offer, items, loading, error, selected
   const [imageIndices, setImageIndices] = useState({})
   const selected = items.find((item) => String(item.listing_id || item.id) === selectedId)
   return <section className="trade-picker-page" aria-labelledby="trade-picker-title">
-      <div className="panel-header"><h2 id="trade-picker-title">Sender’s eligible items</h2><button className="ghost" onClick={onClose}>Back to inbox</button></div>
+      <div className="panel-header"><h2 id="trade-picker-title">Sender’s eligible items</h2><button className="ghost" onClick={onClose}>Back to Trades</button></div>
       <p>They want your <strong>{offer.target_listing?.title}</strong>. Choose one item to receive in exchange.</p>
       {error && <p role="alert">{error}</p>}
       {loading && <p role="status">Loading eligible items…</p>}

@@ -54,6 +54,7 @@ export function createMobileApiClient({ apiBaseUrl }) {
   const conversationPost = (path, payload, auth) => requestJson({ apiBaseUrl, path, method: 'POST', auth,
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   return {
+    marketplaceGuidance: (auth = {}) => requestJson({ apiBaseUrl, path: '/v1/marketplace/guidance', auth }),
     authorizeEntrupy: (id, request, auth = {}) => conversationPost(`/v1/listings/${encodeURIComponent(id)}/authentication/authorize`, { sdk_authorization_request: request }, auth),
     getEntrupyAuthentication: (id, auth = {}) => requestJson({ apiBaseUrl, path: `/v1/listings/${encodeURIComponent(id)}/authentication`, auth }),
     getListingAgentSession: (id, auth = {}) => requestJson({ apiBaseUrl, path: `/v1/listing-agent/sessions/${encodeURIComponent(id)}`, auth }),
@@ -350,9 +351,17 @@ export function createMobileApiClient({ apiBaseUrl }) {
       return requestJson({ apiBaseUrl, path: `/v1/offers/${encodeURIComponent(offerId)}/action`, method: 'POST', auth,
         headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'proposed', proposed_listing_ids: listingIds }) });
     },
-    async incomingOffers(status = 'pending', limit = 50, auth = {}) {
+    async incomingOffers(status = 'pending', limit = 50, auth = {}, offerId = null) {
       try {
-        return await requestJson({ apiBaseUrl, path: `/v1/offers/incoming?status=${encodeURIComponent(status)}&limit=${limit}`, method: 'GET', auth });
+        let payload = await requestJson({ apiBaseUrl, path: `/v1/offers/incoming?status=${encodeURIComponent(status)}&limit=${limit}${offerId ? `&offer_id=${encodeURIComponent(offerId)}` : ''}`, method: 'GET', auth });
+        if (offerId && !payload?.items?.some(offer => offer.offer_id === offerId)) {
+          // Older APIs ignore offer_id and return only the newest `limit` trades.
+          payload = await requestJson({ apiBaseUrl, path: '/v1/offers/incoming?status=all&limit=200', method: 'GET', auth });
+          const items = (payload?.items || []).filter(offer => offer.offer_id === offerId);
+          if (!items.length) throw new Error('Unable to retrieve current trade details. Please retry or refresh the Inbox.');
+          return { ...payload, items, count: items.length };
+        }
+        return payload;
       } catch (error) {
         if (!['active', 'done'].includes(status) || error.message !== 'Invalid status filter') throw error;
         const payload = await requestJson({ apiBaseUrl, path: '/v1/offers/incoming?status=all&limit=200', method: 'GET', auth });

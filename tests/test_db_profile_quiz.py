@@ -29,6 +29,7 @@ def test_get_user_profile_quiz_postgres_tuple_column_mapping() -> None:
     # This specifically guards against column-offset bugs when optional columns are added.
     row = (
         "user_123",  # owner_subject
+        "jane",  # username
         "Jane",  # first_name
         "Doe",  # last_name
         "jane@example.com",  # email
@@ -69,6 +70,7 @@ def test_get_user_profile_quiz_postgres_tuple_column_mapping() -> None:
 
     assert quiz is not None
     assert quiz["owner_subject"] == "user_123"
+    assert quiz["username"] == "jane"
     assert quiz["first_name"] == "Jane"
     assert quiz["last_name"] == "Doe"
     assert quiz["email"] == "jane@example.com"

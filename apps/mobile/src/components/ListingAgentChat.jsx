@@ -148,8 +148,8 @@ export default function ListingAgentChat({ client, getAuth, images, onPickPhotos
         {button('Confirm and send trade request', () => controller.confirmTrade())}
         {button('Cancel trade request', () => controller.send('Cancel trade request'))}
       </View> : null}
-      {session.sent_trade ? <Text style={styles.helperText}>Trade request sent. Track it in Trade Inbox.</Text> : null}
-      {session.existing_trade ? <Text style={styles.helperText}>Existing trade request · {session.existing_trade.status}. {session.existing_trade.same_items ? 'Same two items.' : 'Different offered items.'} View Trade Inbox.</Text> : null}
+      {session.sent_trade ? <Text style={styles.helperText}>Trade request sent. Track it in Trades.</Text> : null}
+      {session.existing_trade ? <Text style={styles.helperText}>Existing trade request · {session.existing_trade.status}. {session.existing_trade.same_items ? 'Same two items.' : 'Different offered items.'} View Trades.</Text> : null}
       {!hideComposer && canEdit && session.pending?.type === 'question' && session.pending.field === 'condition' ? <View accessibilityLabel="Choose item condition" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         {['New with tags', 'New', 'Like new'].map(condition => <React.Fragment key={condition}>{button(condition, () => controller.send(condition), !!images.length)}</React.Fragment>)}
       </View> : null}

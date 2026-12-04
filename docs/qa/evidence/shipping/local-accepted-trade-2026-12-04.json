@@ -1,0 +1,145 @@
+{
+  "environment": "local",
+  "trade_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f",
+  "shippo_mode": "test",
+  "events": [
+    {
+      "shipment_id": "95ee45f4-e98e-4907-a446-fa89017c1c29",
+      "mock": "TRANSIT",
+      "status": "shipped",
+      "passed": true
+    },
+    {
+      "shipment_id": "4c9ee73b-81f8-43a7-b19c-08318c963ea2",
+      "mock": "TRANSIT",
+      "status": "shipped",
+      "passed": true
+    },
+    {
+      "shipment_id": "95ee45f4-e98e-4907-a446-fa89017c1c29",
+      "mock": "DELIVERED",
+      "status": "delivered",
+      "passed": true
+    },
+    {
+      "shipment_id": "4c9ee73b-81f8-43a7-b19c-08318c963ea2",
+      "mock": "DELIVERED",
+      "status": "delivered",
+      "passed": true
+    }
+  ],
+  "email_attempts": [
+    {
+      "status": "In transit",
+      "recipient_configured": true,
+      "result": "failed_ses"
+    },
+    {
+      "status": "In transit",
+      "recipient_configured": true,
+      "result": "failed_ses"
+    },
+    {
+      "status": "In transit",
+      "recipient_configured": true,
+      "result": "failed_ses"
+    },
+    {
+      "status": "In transit",
+      "recipient_configured": true,
+      "result": "failed_ses"
+    },
+    {
+      "status": "Delivered",
+      "recipient_configured": true,
+      "result": "failed_ses"
+    },
+    {
+      "status": "Delivered",
+      "recipient_configured": true,
+      "result": "failed_ses"
+    },
+    {
+      "status": "Delivered",
+      "recipient_configured": true,
+      "result": "failed_ses"
+    },
+    {
+      "status": "Delivered",
+      "recipient_configured": true,
+      "result": "failed_ses"
+    }
+  ],
+  "push_tokens": {
+    "user_3HZFD13GexCmOG98VKwM60B3Eh7": 0,
+    "user_3ADjB4iyQWQr3MhCwmGZDutcyso": 0
+  },
+  "restored": true,
+  "notifications": {
+    "user_3HZFD13GexCmOG98VKwM60B3Eh7": [
+      {
+        "type": "shipping-tracking",
+        "title": "Shipment delivered",
+        "entity_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f"
+      },
+      {
+        "type": "shipping-tracking",
+        "title": "Shipment delivered",
+        "entity_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f"
+      },
+      {
+        "type": "shipping-tracking",
+        "title": "Shipment in transit",
+        "entity_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f"
+      },
+      {
+        "type": "shipping-tracking",
+        "title": "Shipment in transit",
+        "entity_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f"
+      }
+    ],
+    "user_3ADjB4iyQWQr3MhCwmGZDutcyso": [
+      {
+        "type": "shipping-tracking",
+        "title": "Shipment delivered",
+        "entity_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f"
+      },
+      {
+        "type": "shipping-tracking",
+        "title": "Shipment delivered",
+        "entity_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f"
+      },
+      {
+        "type": "shipping-tracking",
+        "title": "Shipment in transit",
+        "entity_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f"
+      },
+      {
+        "type": "shipping-tracking",
+        "title": "Shipment in transit",
+        "entity_id": "13bddf73-f490-4aea-8f00-d5a856d3f98f"
+      }
+    ]
+  },
+  "notification_counts_passed": true,
+  "email_diagnostic": {
+    "result": "failed_ses",
+    "errors": [
+      {
+        "type": "TemplateDoesNotExistException",
+        "code": "TemplateDoesNotExist",
+        "message": "Template jouft-shipping-tracking-update-v1 does not exist."
+      }
+    ]
+  },
+  "visible_test_state": {
+    "status": "shipped",
+    "tracking_status": "transit",
+    "carrier": "shippo",
+    "tracking_number": "SHIPPO_TRANSIT",
+    "both_legs": true,
+    "original_labels_preserved": true,
+    "original_shipment_backup": "/tmp/jouft-local-shipping-original-13bddf73.json",
+    "note": "After user requested visible progress, mock tracking identifiers and in-transit status were persisted locally. Refreshes retain the simulation. Browser verification unavailable; shipping-list function checked for both participants."
+  }
+}

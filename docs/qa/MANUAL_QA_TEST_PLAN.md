@@ -1129,3 +1129,127 @@ Label age/reminder (December 1, local; not deployed): create a test-mode label o
 Historical-label alert regression (December 1, local fix): opening Inbox with multiple accepted trades and reloading existing label status must not display creation alerts or initiate purchases. A confirmed create/refresh action displays one five-business-day alert; cancelling its confirmation displays none. Automated web action tests exercise these paths directly.
 
 Deployment status — December 1, 2026: the address-entry restrictions, label-age refresh/reminder, historical-label alert fix, styled creation dialog and hidden Trade Inbox report action are deployed to production/staging web and API (67d0f30). Earlier “local/not deployed” annotations for those cases describe implementation-time status; this entry supersedes them. Automated validation: 185 backend tests, 7 shipping UI tests, web build and native Babel compilation passed. Live service health, asset presence/button-handler removal and admin auth checks passed. Authenticated manual UI acceptance and native build/device verification remain pending; do not mark those cases Pass solely from deployment checks.
+
+Jouft shipping confirmation redesign (December 1, local; not deployed): replace browser confirmation with the branded web dialog. Verify From/To, carrier/service, USD price, packed allowance, region limits, conditional arrival estimate, immediate-postage disclosure and replacement/refund caveat. Cancel/Escape must not purchase; Purchase label must confirm exactly once. Keep keyboard focus in the modal and restore it on close. Desktop 1280 px and mobile 390 px isolated browser checks passed with synthetic addresses; rendering, overflow, initial focus, cancellation and confirmation were verified without provider calls. Screenshots are local at output/qa/shipping-dialog/; authenticated app acceptance remains pending. Repeat-click action regression test passed.
+
+Acceptance feedback regression (December 2, local; not deployed): available proposal must show confirmation, busy state, successful acceptance and refreshed Inbox. A proposal with a known Traded/inactive item must show a reason and disable acceptance. If availability changes after render, the HTTP 409 message must be visible in a dialog; never silently reset the button or repurchase postage. Confirm acceptance copy says shipping labels are purchased separately. See WEB-TRADE-ACCEPT-2026-12-02; no real trade mutation was used for automated UI checks.
+
+Legacy shipping regression (December 2, local; not deployed): a name/country-only receive snapshot may use the member's complete saved profile address for explicit quote confirmation; any actual partial/full agreed destination must remain preserved. Missing addresses show actionable errors, not unsupported-region wording. Get Shipping Label displays loading and error feedback. After confirmed test purchase, placeholder shipment address fields match the quote and Download Label can open it. Recovery must retain original confirmed addresses after profile edits. See WEB-SHIPPING-2026-12-02.
+
+Selected receive address regression (December 2, local; not deployed): with a complete profile, attempt acceptance using an empty/name-only selection or missing street, city, state, ZIP or country. Expect HTTP 400, a visible error and unchanged trade status. AK/HI/non-US selections must also fail. A complete contiguous-US selection must accept and retain that selected destination without purchasing postage. Carrier deliverability validation is outside this completeness check.
+
+Mobile login notification regression (December 3, local; not deployed): log in with existing unread trade notifications. The initial notification fetch must not show dialogs or schedule local notifications, and must not mark the existing activity read. Notifications and Trade Inbox remain available. A newly received unread notification on a subsequent poll alerts once when enabled; read items do not alert. After an initial network failure, retry must silently baseline existing history. Repeat after logout/login and app restart.
+
+Mobile trade shipping refresh (December 3, local; not deployed): open an accepted trade, leave it and reopen it after shipping data changes. Each opening must fetch current saved label details even when cached. Reload Status/Refresh Labels controls must be absent. Fetching must not create, replace or charge for a label; failures must show an error. Unaccepted trades must retain their proposal/quote flow.
+
+Mobile full trade refresh (December 3, local; not deployed): change a trade's status, exchange selection or listing details in another session, then reopen it on mobile. The hydrated trade record and status-dependent actions must update; accepted trades reload shipping, pending/proposed trades reload quotes, and applicable receiver proposals reload candidates. Test a proposal accepted elsewhere while mobile still caches it as proposed. Missing/unauthorized records return 404 and show an error. Verify no postage purchase is triggered.
+
+Mobile shipping purchase design (December 3, local; not deployed): Get Shipping Label opens the Jouft-branded modal with home-page logo, price, separate From/To addresses, packed weight/dimensions, region limits, delivery estimate and immediate-payment disclosure. Content scrolls independently of fixed Cancel/Purchase controls on small screens. Cancel and Android Back must not purchase; Purchase must submit the confirmed rate once. Replacement labels must display the refund caveat. Automated mocked purchase/cancel regression and mobile Babel compilation passed; authenticated visual/device acceptance remains pending.
+
+Mobile existing-label controls (December 3, local; not deployed): an accepted trade with a nonblank downloadable label URL must hide the cached quote, Get Shipping Quote and Get Shipping Label. Keep tracking and Download Label visible; show Refresh Label only when the API marks it eligible. Missing labels and legacy placeholders without a URL retain purchase controls. Confirm controls disappear immediately after successful purchase and remain hidden on reopening. Policy regression tests and mobile compilation passed; authenticated simulator acceptance remains pending.
+
+Mobile refresh compatibility and stale-data regression (December 3, local; not deployed): simulate an older API that ignores offer_id and returns the newest trade for limit=1. Verify the client retries all/200 and selects only the requested ID from the fresh response. If absent or network access fails, show Retry/Back to Inbox with no cached trade details or purchase actions. During loading hide cached details. Verify a late response after navigation does not restore the earlier trade. Twelve client/action tests and Babel compilation passed; authenticated simulator end-to-end verification remains pending.
+
+Trade shipping progress (December 3, local; not deployed): verify both participant perspectives before labels, after label creation, with only one carrier scan, both in transit, one delivered, both delivered and delivery exceptions/returns. A label URL/download/pre-transit status must never count as shipped. Reopening and shipping-label refresh must update the progress summary. Other-member label URLs/addresses must remain absent from responses. Unknown tracking on older APIs must not be interpreted as a confirmed other-member shipment. Authenticated carrier/device acceptance remains pending.
+
+Mobile placeholder-label regression (December 3, local; not deployed): a legacy TRD tracking placeholder with no label_url must not display Download Label or imply a carrier label exists. Keep quote/purchase controls and show carrier-label-unavailable wording. Synthetic TRD tracking numbers are hidden. A real nonblank label URL must instead show Download Label and hide quote/purchase controls. Both controls use the same availability predicate. Three policy tests and mobile compilation passed; real-device verification remains pending.
+
+Mobile flat-rate label entry (December 3, local; not deployed): the accepted-trade shipping panel has no Get Shipping Quote button or separate carrier-quote summary. Get Shipping Label internally retrieves a current rate and opens explicit purchase confirmation. Cancel must not purchase; confirmed purchase creates the label. Existing downloadable labels continue hiding purchase controls. Purchase/cancel and availability regressions passed; mobile compilation passed.
+
+Estimated-parcel flat-rate shipping (December 3, local; not deployed): verify a stored 24 oz, 12 × 10 × 4-inch parcel is sent unchanged in the Shippo rate request while the displayed price is USD 12.00. Confirm the purchase dialog shows that parcel, not a five-pound allowance. Keep actual carrier cost separate from display price. Invalid/unknown dimensions, invalid weights, overweight and oversize estimates must block purchase. Rotated eligible boxes are supported. Changing an estimate after quote requires a fresh quote, including replacement-label purchase. Older recognized items use item-type estimates; unknown items require analysis. Existing paid labels remain downloadable/recoverable without rerating or extra purchase. Provider calls in verification are mocked; no live label purchase was performed.
+
+Mobile edit-listing photo viewer (December 3, local; not deployed): tap each existing/new photo thumbnail to open the full gallery at the tapped index. Swipe/Previous/Next navigates all edit photos. Rotate turns only the current view clockwise by 90 degrees, retains separate angles while navigating, returns to the initial orientation on reopening and fits landscape/portrait images within the viewport. Remove remains a separate action. Rotation does not modify saved images, upload replacements or trigger analysis. Babel compilation passed; interactive simulator acceptance remains pending.
+
+Brand/category size selector (December 3, local; not deployed): in web and native manual Edit Listing, choose a Gucci clothing chart for women's dresses/tops, women's bottoms, men's shirts/tops and men's bottoms. Verify women's US 8 = L / IT 44 / EU 40, women's bottom US 6 = jeans 28, men's US 38 = M / IT 48, and men's bottom US 38 = jeans 34. XXXS must not invent a US equivalent. Save and reopen: selected US string persists. Existing out-of-chart sizes must remain selectable and unchanged. Ambiguous titles require manual chart choice, regardless of owner's profile gender. Gucci shoes/bags/accessories and unverified brands must retain standard choices; the clothing chart must not be applied to them. Check the official source link, keyboard selection, mobile wrapping, clear selection and brand/category changes. Chat size questions remain unchanged. Registry unit tests cover conversions/fallbacks/current-value preservation; authenticated save/reopen and native acceptance remain pending.
+
+Brand-size selector isolated web verification: desktop 1280 px and mobile-width 390 px passed chart selection, US/IT/EU display, canonical selected-size state, accessible combobox interaction and no horizontal overflow/page errors. Screenshots: output/qa/brand-sizes/. This does not substitute for authenticated save/reopen or native device acceptance.
+
+Standardized listing subcategory (December 3, local; not deployed): analyze a dress, pants, shoes, bag and accessory and verify normalized item_profile.subcategory is persisted as the dedicated listing field and returned in closet/feed/detail/trade item data. Unknown remains optional. Manual create/edit must offer only subcategories for the selected main category; changing category removes an incompatible choice. Save a correction, reopen, refresh analysis and verify the valid saved selection remains. Old-client omission must preserve it; explicit null clears it. Invalid API pairs return 422 without modifying the listing. Gucci dress/top classifications narrow charts to tops; pants/skirt narrow to bottoms; unknown garment gender still requires the appropriate range. Migration backfill uses only recognized stored fields, leaves ambiguous records null and is idempotent. Verify concurrent pipeline image/pricing merges preserve corrected classification. No model call or paid analysis is authorized merely by editing this field.
+
+Subcategory implementation verification: 269 backend tests and six shared client tests passed, including API save/read/update/omission validation, migrations, pipeline merges, search and invitation-listing creation. Web build, native compilation and real Metro iOS bundling passed. Isolated 390/1280 px web interaction verified changing subcategory switches the chart family automatically, retains canonical size selection, and has no overflow/page errors. Local backend health is OK; authenticated native save/reopen remains pending.
+
+
+### Brand-aware original tag sizing — local regression coverage
+
+Implemented locally December 3, 2026; not deployed. Check web and native create/edit:
+
+- Gucci women's dress: choose IT 44; original remains IT 44, verified US equivalent is 8. Save, reopen and confirm both survive.
+- Change that item to coat: original tag remains, conversion clears, and dresses/bottoms charts are absent.
+- Veronica Beard coat: outerwear XS retains the published US 0–2 range without selecting one numeric size.
+- Theory dress: select native US size; do not show inferred international apparel conversions. Unknown-gender Theory coat must not automatically assume menswear.
+- Jimmy Choo heels: IT 37.5 maps to US 7.5; snow boots use their separate chart. Belts use their own systems.
+- Cinq à Sept: alpha M remains M without an invented numeric equivalent.
+- Unsupported brand/category: enter exact original tag and system, save/reopen without fabricated equivalents.
+- Legacy listing: preserve existing size without claiming its original system is known. Clearing a size must remain cleared after saving.
+- API: reject chart/category mismatches; recompute forged equivalents; preserve original metadata through legacy updates and analysis merges.
+- Matching: verified US/alpha equivalents may match preferences; raw IT numbers and explicitly unknown systems must not masquerade as US sizes.
+
+Automated selector checks cover the five brands and unsupported coats at 390px and
+1280px, including context changes and horizontal overflow. Screenshots are in
+`output/qa/brand-sizes-expanded/` (local evidence).
+
+
+### Marketplace explanations — web and mobile (local; not deployed)
+
+- With no published or Review listings, show “Publish your first listing” and open My Closet.
+- With Review listings, show the correct count and open listings awaiting review; reset any old closet search. Mobile offers “Show all listings” to leave this filtered view.
+- For a value-compatible dress with no dress sizes saved, suggest adding dress sizes and open Style preferences.
+- With dress sizes saved but Dresses excluded, identify the excluded category and open Style preferences.
+- With preferences satisfied but no value-compatible item, explain the value-range limitation rather than recommending preferences.
+- For existing requests covering eligible pairs, open Trades instead of encouraging duplicate requests.
+- Test the directional $60/$85 pair: explanations must follow target-value tolerance without changing matches.
+- Search with no results shows the query and Clear search; Liked with no results offers Show all listings. Neither shows unrelated eligibility suggestions.
+- Show compact guidance with 1–5 matches after paging completes. Avoid declaring no matches while more pages are loading.
+- Read “How matching works” on both platforms. Confirm it explains published listings, preferences, values and directional rules.
+- Simulate guidance failure/older API: keep neutral guidance and functioning closet navigation, with no false preference claim.
+- Inspect the response: no other-member IDs, owner data, unpublished inventory or individual prices. Signed-out requests are rejected.
+
+
+### Mobile form layout (local; not deployed, December 3, 2026)
+
+- On iOS/Android, focus lower fields in Profile, Create/Edit Listing and sign-in. Scroll to every field and primary action while the software keyboard is open.
+- Profile Save, Create Continue/Create Listing and trade footer actions must remain above the keyboard and device safe area. Bottom tabs and assistant launcher hide while typing and return when the keyboard closes.
+- On a screen narrower than 380 points, and with font scale above 1.2, footer summary/action groups stack without clipping or horizontal overflow.
+- Check long labels such as Save Addresses, Accept Proposal and Purchase replacement. Buttons should wrap readable sentence-case text and retain minimum touch heights (44 points for shared compact buttons).
+- Cancel shipping confirmation without purchase; ensure Purchase label retains its original single-confirmation behavior.
+- Dismiss the keyboard by scrolling and verify the scroll position and entered values survive. No changes should be saved merely by dismissing the keyboard.
+- Observed locally: iPhone 15 Pro Max iOS 17.2 profile username and Save action visible above the software keyboard. No profile changes were saved. Android, small-device and enlarged-text checks remain unverified.
+
+
+### Non-blocking activity banners (local; not deployed)
+
+- Receive a new trade request, acceptance, like or shipping update while editing a form: a Jouft banner appears without a backdrop, navigation change or focus movement. Entered text remains intact.
+- View opens Trades or notification history. Dismiss closes/advances the banner without marking the underlying event read. History remains available independently.
+- Burst of updates: preserve the current banner, queue at most three, coalesce identical queued title/body updates and advance on Dismiss.
+- Open an acceptance or shipping-purchase confirmation: routine banners stay hidden and cannot replace or resolve the confirmation. Cancel must not accept/purchase anything.
+- Purchase a test label: success is a banner with the five-business-day reminder. Loading older labels and initial notification history must not replay success alerts.
+- Native: banners wait while the keyboard is open; foreground activity does not schedule an extra local OS notification. Background delivery still honors preferences/permission. Verify on actual Android/iOS devices.
+- Web: check keyboard focus, View/Dismiss, narrow layout and live-region announcement. Banners have no automatic reading timeout.
+- Local component checks cover 390px and 1280px with form editing, View and Dismiss; screenshots in `output/qa/activity-banners/`.
+
+
+### Profile usability regression (local; not deployed)
+
+- Account/Security/Style/Shipping/Subscription use consistent labels and descriptions on both platforms. Account explains contact vs sign-in email, birthday purpose and optional shipping-contact phone.
+- Security has only Update password; native generic Save is absent and cannot call profile save. Validate mismatch/error feedback without changing a real password.
+- Change gender to Male with Dresses selected and dress sizes set: sizes/categories stay present before and after Save preferences and reload. Size selectors are multi-select, show chosen values collapsed and reject freeform values. Expanded options have no filter input and use square buttons; verify long shoe-size labels and enlarged text remain readable.
+- Select beyond two goals: explain the limit without silently replacing earlier choices. Section navigation clears obsolete messages.
+- Edit Account, switch section or leave Profile: Keep editing retains input; Discard restores saved data. Repeat for Style, addresses, password fields and prospective plan changes. Web refresh/tab close and Android Back must protect unsaved edits.
+- Save one section and inspect the request: latest persisted values from other sections, including subscription/billing, remain intact. Show Saving, section-specific success or retained input plus error. Stay in the saved section.
+- Existing shipping addresses start collapsed. Add/Edit/Cancel preserves or restores addresses; default changes are explicit. Save rejects incomplete native addresses rather than dropping them. No save occurs simply by switching sections.
+- Native device notification controls distinguish OS permission from activity preferences and explain immediate saving. Denied permission offers Open device settings; no push-token/test-only text appears.
+- Subscription shows current plan and allowance separately from prospective selections; Free/Starter/Pro match web/mobile. Saved current plan is not reactivated by an unchanged native action. Automatic payment refresh and manual refresh leave a usable screen.
+- Simulate subscription activation failure: remain in Subscription, preserve plan/card selection and show the error beside payment details; no nonexistent Payments screen.
+- Invitation-code components, their controls and redemption/consent workflow must remain unchanged. Do not redeem invitations, activate subscriptions or buy anything during visual checks.
+- Local browser checks use isolated mock data at 1280px/390px for section navigation, gender preference preservation/save, collapsed sizes, shipping Edit/Cancel and current-plan summary. Screenshots: `output/qa/profile-settings/`. Mobile compile/bundle checks are separate from actual-device acceptance.
+
+
+### Compact marketplace guidance — December 4, 2026 (local; not deployed)
+
+- With matches and multiple reasons, show one collapsed Find more matches panel below the toolbar. Confirm listing/preference counts, compact Review listings shortcut and no stacked banners above the heading.
+- Show suggestions expands concise rows; each action goes to its original destination. Size guidance says Review sizes and does not suggest choosing sizes the member does not wear.
+- With zero matches, expand automatically. Search and Liked keep their separate messages and hide the guidance panel.
+- Dismiss hides guidance for the current session and account, including after navigating away/back; web reload retains dismissal. A different account and new session remain independent.
+- How matching works is beside the heading; check keyboard/touch access and readable expanded help at narrow widths.
+- Empty-state text remains accurate after dismissing suggestions. Verify no duplicate guidance panels.
+- Local isolated browser checks at 390px/1280px cover default states, actions, session dismissal and horizontal overflow. Screenshots in `output/qa/market-guidance/`; mobile device acceptance remains separate from compilation.

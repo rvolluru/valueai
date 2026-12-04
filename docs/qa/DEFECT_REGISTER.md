@@ -7,6 +7,8 @@ Device Farm guide and need separate triage if they recur.
 
 | ID | Report | Classification | Severity | Repair priority | Status | Owner | Deployment / retest |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| WEB-SHIPPING-2026-12-02 | [Legacy receive-address shipping failure](bugs/WEB-SHIPPING-2026-12-02.md) | Application | High | P1 | Ready for retest | Codex | Local address resolution and visible errors fixed; tests passed; not deployed |
+| WEB-TRADE-ACCEPT-2026-12-02 | [Hidden acceptance conflict](bugs/WEB-TRADE-ACCEPT-2026-12-02.md) | Application UI | High | P1 | Ready for retest | Codex | Local fix and regression tests passed; not deployed; authenticated browser retest pending |
 | WEB-INBOX-2026-11-30 | [Inbox blank during shipment loading](bugs/WEB-INBOX-2026-11-30.md) | Application | High | P1 | Ready for final verification | Codex | Production hotfix f9443bf deployed; unit tests/build and live assets verified; authenticated browser retest pending |
 | DF-001 | [Android mannequin decision controls missing](bugs/ANDROID_MANNEQUIN_REVIEW_CONTROLS.md) | Application | High | P1 | Ready for final verification | Codex | Android build 4: include/exclude pass; second-account gallery check pending |
 | DF-002 | [Android post-publication refresh](bugs/DF-002_ANDROID_POST_PUBLISH_REFRESH.md) | Automation | Medium | P1 | Closed | Codex | Staging build 4: both publication retests pass |

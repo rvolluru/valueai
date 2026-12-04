@@ -25,7 +25,15 @@ def database(tmp_path, monkeypatch):
     with monkeypatch.context() as scoped:
         scoped.setattr(migrations, 'MIGRATIONS', full[:routing_index])
         db.initialize()
-        insert(db, 'legacy')
+        # Seed the historical schema directly: the current insert API requires
+        # invitation/size tables introduced by later migrations.
+        db.execute("""INSERT INTO listings
+            (listing_id,owner_subject,title,mode,category,brand,condition,size,
+             estimated_value,city,wants,tags_json,created_at,updated_at,status)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            ('legacy','owner','Jacket','trade','clothes','Louis Vuitton','New','M',
+             100,'','','[]','2026-01-01','2026-01-01','Review'))
+        db.commit()
     assert migrations.migrate(db) == [version for version, _ in full[routing_index:]]
     for key in ('new', 'duplicate', 'other'):
         insert(db, key)

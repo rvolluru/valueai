@@ -205,6 +205,35 @@ def _shipping_label_history(db):
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
 
 
+def _listing_subcategories(db):
+    from .listing_subcategories import analysis_subcategory
+    if db._sqlite_conn is not None:
+        columns = {row[1] for row in db.fetchall('PRAGMA table_info(listings)')}
+        if 'subcategory' not in columns:
+            db.execute('ALTER TABLE listings ADD COLUMN subcategory TEXT')
+    else:
+        db.execute('ALTER TABLE listings ADD COLUMN IF NOT EXISTS subcategory TEXT')
+    for listing_id, category, raw in db.fetchall('SELECT listing_id, category, analysis_json FROM listings WHERE subcategory IS NULL'):
+        try:
+            subcategory = analysis_subcategory(category, json.loads(raw or '{}'))
+        except (ValueError, TypeError):
+            subcategory = None
+        if subcategory:
+            db.execute(f'UPDATE listings SET subcategory={db.param} WHERE listing_id={db.param}', (subcategory, listing_id))
+    db.commit()
+
+
+def _listing_size_details(db):
+    if db._sqlite_conn is not None:
+        columns = {row[1] for row in db.fetchall('PRAGMA table_info(listings)')}
+        if 'size_details_json' not in columns:
+            db.execute('ALTER TABLE listings ADD COLUMN size_details_json TEXT')
+    else:
+        db.execute('ALTER TABLE listings ADD COLUMN IF NOT EXISTS size_details_json TEXT')
+    # Existing numeric sizes have no reliable tag-system provenance. Do not guess.
+    db.commit()
+
+
 MIGRATIONS = (
     ("0001_application_schema", _baseline),
     ("0002_analysis_listing_links", _analysis_history),
@@ -224,6 +253,8 @@ MIGRATIONS = (
     ("0016_shipping_label_purchases", _shipping_label_purchases),
     ("0017_shipping_rate_logs", _shipping_rate_logs),
     ("0018_shipping_label_history", _shipping_label_history),
+    ("0019_listing_subcategories", _listing_subcategories),
+    ("0020_listing_size_details", _listing_size_details),
 )
 
 

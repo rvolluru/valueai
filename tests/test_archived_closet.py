@@ -11,7 +11,7 @@ def test_closet_excludes_archived_before_pagination_but_retains_internal_history
     for index, status in enumerate(["Active", "Review", "Traded", "Archived", "archived"]):
         db.insert_listing(listing_id=f"archive-{index}", owner_subject="api-key", status=status, **common)
         db.execute("UPDATE listings SET created_at = ? WHERE listing_id = ?", (f"2026-11-09T00:00:0{index}Z", f"archive-{index}"))
-    db.commit()
+        db.commit()
     headers = {"x-api-key": "test-key"}
     for search in ({}, {"q": "Prada"}):
         first = client.get('/v1/listings', params={"mine": True, "limit": 2, **search}, headers=headers)

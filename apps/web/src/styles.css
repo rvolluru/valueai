@@ -1,5 +1,13 @@
 @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,400;6..96,500;6..96,600;6..96,700&family=Libre+Caslon+Text:wght@400;700&family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=Jost:wght@300;400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 
+@font-face {
+  font-family: 'Jouft Hero Light';
+  src: url('./assets/fonts/Jost-Light.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+}
+
 :root {
   --bg: #f1f1f1;
   --ink: #121a24;
@@ -218,7 +226,7 @@ h1, h2, h3, h4 {
 .auth-hero-title {
   margin: 0;
   max-width: 100%;
-  font-family: var(--font-auth-sans);
+  font-family: 'Jouft Hero Light', 'Jost', sans-serif;
   text-wrap: balance;
 }
 .auth-hero-title span {
@@ -226,9 +234,10 @@ h1, h2, h3, h4 {
   font-family: inherit;
   font-size: 3.15rem;
   line-height: 1.15;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.035em;
   text-transform: uppercase;
   font-weight: 300;
+  font-synthesis: none;
   color: #181311;
 }
 .lede {
@@ -815,6 +824,55 @@ h1, h2, h3, h4 {
 .app-alert-actions {
   justify-content: flex-end;
   margin-top: 20px;
+}
+.shipping-purchase-dialog {
+  --brand: #53191f;
+  width: min(700px, calc(100vw - 32px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid rgba(92, 18, 28, .25);
+  border-radius: 0;
+  background: #f8f5ef;
+  color: var(--ink);
+  box-shadow: 0 28px 90px rgba(15, 10, 10, .24);
+  overflow-y: auto;
+  font-family: var(--font-ui);
+}
+.shipping-purchase-dialog::backdrop { background: rgba(15, 10, 10, .52); }
+.shipping-purchase-header { padding: 28px 32px 20px; border-bottom: 1px solid #ded7ce; }
+.shipping-purchase-wordmark { margin: 0 0 20px; }
+.shipping-purchase-wordmark img { display: block; width: 160px; max-width: 100%; height: auto; }
+.shipping-purchase-header h2 { margin: 8px 0 12px; color: var(--brand); font-family: var(--font-display); font-weight: 400; font-size: clamp(28px, 5vw, 36px); line-height: 1.1; }
+.shipping-purchase-header > p:last-child { margin: 0; color: var(--muted); font-size: 14px; }
+.shipping-purchase-body { padding: 24px 32px; font-size: 14px; line-height: 1.55; }
+.shipping-purchase-body h3 { margin: 0 0 10px; color: var(--brand); font: 500 12px var(--font-ui); letter-spacing: .12em; text-transform: uppercase; }
+.shipping-purchase-service { display: flex; justify-content: space-between; gap: 20px; align-items: center; padding-bottom: 22px; }
+.shipping-purchase-service > div { display: grid; gap: 5px; }
+.shipping-purchase-service .eyebrow { font-size: 11px; }
+.shipping-purchase-price { text-align: right; }
+.shipping-purchase-price strong { color: var(--brand); font-size: 24px; font-weight: 500; }
+.shipping-purchase-price span { color: var(--muted); font-size: 12px; }
+.shipping-purchase-addresses { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: 22px 0; border-top: 1px solid #ded7ce; }
+.shipping-purchase-addresses address { display: grid; font-style: normal; overflow-wrap: anywhere; }
+.shipping-purchase-addresses address strong { font-weight: 500; }
+.shipping-purchase-limits { padding: 20px; background: #eee8df; }
+.shipping-purchase-limits dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0 0 12px; }
+.shipping-purchase-limits dt { color: var(--muted); font-size: 12px; }
+.shipping-purchase-limits dd { margin: 4px 0 0; font-size: 16px; font-weight: 500; }
+.shipping-purchase-limits p { margin: 8px 0 0; font-size: 12px; }
+.shipping-purchase-delivery { padding: 22px 0 10px; }
+.shipping-purchase-delivery p { margin: 0; color: var(--muted); }
+.shipping-purchase-replacement { padding-left: 12px; border-left: 3px solid var(--brand); }
+#shipping-purchase-charge { margin-bottom: 0; font-size: 12px; color: var(--muted); }
+.shipping-purchase-footer { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 12px; padding: 18px 32px; background: #f8f5ef; border-top: 1px solid #ded7ce; }
+@media (max-width: 520px) {
+  .shipping-purchase-dialog { max-height: calc(100dvh - 24px); }
+  .shipping-purchase-header, .shipping-purchase-body { padding: 20px; }
+  .shipping-purchase-addresses { grid-template-columns: 1fr; gap: 20px; }
+  .shipping-purchase-service { align-items: flex-start; }
+  .shipping-purchase-footer { padding: 16px 20px; }
+  .shipping-purchase-footer button { flex: 1; min-width: 0; font-size: 12px; }
 }
 .subscription-confirm-card {
   width: min(520px, calc(100vw - 32px));
@@ -5744,3 +5802,44 @@ button.closet-match-count:focus-visible { outline: 2px solid #5a121b; outline-of
 /* Shoe heroes retain their complete outline inside marketplace cards. */
 .listing-card .image-wrap.shoe-fit { background: var(--surface, #f7f4ef); }
 .listing-card .image-wrap.shoe-fit img { object-fit: contain; object-position: center; }
+
+.listing-size-selector { display: grid; gap: 10px; min-width: 0; }
+.listing-size-selector label { min-width: 0; }
+.listing-size-selector select { width: 100%; }
+
+.market-matching-help { margin: 0 0 16px; color: var(--muted, #4e5662); font-size: .9rem; }
+.market-matching-help summary { cursor: pointer; color: var(--brand, #53191f); padding: 10px 0; }
+.market-matching-help p { max-width: 65ch; line-height: 1.6; }
+.market-guidance-reason { padding: 12px 16px; margin: 10px 0; background: #f3eee7; border-left: 3px solid #53191f; }
+.market-guidance-reason p { margin: 0 0 10px; line-height: 1.5; }
+
+.activity-banner { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin:12px 0; padding:14px 16px; background:#f5eee5; border-left:3px solid #53191f; color:#53191f; }
+.activity-banner p { color:#4e5662; margin:6px 0 0; line-height:1.5; }
+.activity-banner-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.activity-banner-actions button { min-height:44px; }
+
+.profile-size-select { border:1px solid var(--line); padding:12px; margin:8px 0; }
+.profile-size-select summary { cursor:pointer; font-weight:500; line-height:1.6; overflow-wrap:anywhere; }
+.profile-size-select input { margin:8px 0; }
+.profile-size-select button { min-height:44px; }
+.profile-plan-summary,.profile-address-summary { background:#f5eee5; padding:14px; margin-bottom:14px; line-height:1.6; }
+.profile-address-summary button { margin:8px; }
+
+.profile-size-select .tag-row button { width:48px; min-height:48px; padding:4px; border-radius:0; flex-shrink:0; text-align:center; }
+.profile-size-select .tag-row button.profile-shoe-size { width:64px; min-height:64px; }
+
+.marketplace-heading-with-help { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 16px; }
+.marketplace-heading-with-help .market-matching-help { position:relative; margin:0; font-size:.78rem; }
+.marketplace-heading-with-help .market-matching-help summary { list-style:none; padding:8px 0; }
+.marketplace-heading-with-help .market-matching-help summary::-webkit-details-marker { display:none; }
+.marketplace-heading-with-help .market-matching-help summary::before { content:'ⓘ '; }
+.marketplace-heading-with-help .market-matching-help p { position:absolute; z-index:10; top:100%; left:0; width:min(350px,75vw); margin:0; padding:14px; background:#faf7f1; border:1px solid var(--line); box-shadow:0 4px 14px #00000012; }
+.market-guidance-panel { margin:0 0 18px; padding:12px 16px; border:1px solid var(--line); background:#f5f2ec; }
+.market-guidance-overview { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px 20px; }
+.market-guidance-overview strong { font-size:.95rem; font-weight:600; }
+.market-guidance-overview p { margin:4px 0 0; color:var(--muted); font-size:.82rem; }
+.market-guidance-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; }
+.market-guidance-link,.market-guidance-dismiss { border:0; padding:8px 0; min-height:44px; background:transparent; color:#53191f; cursor:pointer; font:inherit; font-size:.82rem; text-transform:none; letter-spacing:0; }
+.market-guidance-dismiss { padding:8px; font-size:1.3rem; min-width:44px; }
+.market-guidance-rows { list-style:none; padding:0; margin:8px 0 0; }
+.market-guidance-rows li { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 16px; padding:8px 0; border-top:1px solid var(--line); font-size:.9rem; }
