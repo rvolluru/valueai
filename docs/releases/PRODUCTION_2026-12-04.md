@@ -60,6 +60,16 @@ sends from each environment's task role to `success@simulator.amazonses.com` wer
 accepted after the correction. This verifies service authorization and SES acceptance,
 not delivery to a member's inbox or receipt of a device push.
 
-The standalone analysis guide is being republished as a documentation-only image
-layer over these verified application images. Worker application images are retained.
+The standalone analysis guide was republished as a documentation-only image
+layer over these verified application images. The final staging API revision is 27
+(worker 17); the final production API revision is 209 (worker 76). All four services
+reached steady state. Final health/authentication checks and served asset hashes
+passed in both environments. Both guides have SHA-256
+`b5b333b420d0c756fe9ee4e4056b4c7f390343c30af40fb7f684aa134936502e`.
+Worker application images are retained. `build_analysis_guide.py --check`, Terraform
+format/validation and the final Git whitespace check passed.
+
+Evidence: `docs/qa/evidence/shipping/final-rollout-2026-12-04.json` and
+`docs/qa/evidence/shipping/ses-verification-2026-12-04.json`.
+
 

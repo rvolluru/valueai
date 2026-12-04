@@ -1,0 +1,30 @@
+{
+  "staging": {
+    "environment": "staging",
+    "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261204-tracking-guide",
+    "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:26",
+    "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:27",
+    "health": 200,
+    "auth": 401,
+    "guide_sha256": "b5b333b420d0c756fe9ee4e4056b4c7f390343c30af40fb7f684aa134936502e",
+    "workers_unchanged": true,
+    "web_assets_verified": [
+      "/assets/index-B5vpS8qK.js",
+      "/assets/index-D1z53O5F.css"
+    ]
+  },
+  "prod": {
+    "environment": "prod",
+    "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:release-20261204-tracking-guide",
+    "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:208",
+    "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:209",
+    "health": 200,
+    "auth": 401,
+    "guide_sha256": "b5b333b420d0c756fe9ee4e4056b4c7f390343c30af40fb7f684aa134936502e",
+    "workers_unchanged": true,
+    "web_assets_verified": [
+      "/assets/index-B5vpS8qK.js",
+      "/assets/index-D1z53O5F.css"
+    ]
+  }
+}

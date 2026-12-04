@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-04",
+  "region": "us-east-1",
+  "templates": [
+    "jouft-shipping-tracking-update-v1",
+    "jouft-shipping-reminder-v1"
+  ],
+  "template_rendering": "passed",
+  "permission_source_commit": "60555a4",
+  "permissions": "verified Jouft identity plus seven explicit application template ARNs",
+  "verification_destination": "success@simulator.amazonses.com",
+  "environments": {
+    "staging": {
+      "ses_simulator_send": "accepted",
+      "message_id_present": true
+    },
+    "prod": {
+      "ses_simulator_send": "accepted",
+      "message_id_present": true
+    }
+  }
+}
