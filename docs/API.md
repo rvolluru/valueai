@@ -574,3 +574,5 @@ email attempts and push attempts for both participants. Push requires registered
 tokens. A delivered badge is shipment progress, not automatic trade completion.
 The shared SES template `jouft-shipping-tracking-update-v1` in us-east-1 is deployed
 and render-validated; its source is `infra/ses/jouft-shipping-tracking-update-v1.json`.
+The drop-off reminder template `jouft-shipping-reminder-v1` is also created and
+render-validated in the same SES region; it uses the existing reminder payload.
