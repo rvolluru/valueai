@@ -323,7 +323,14 @@ resource "aws_iam_role_policy" "ecs_task_ses" {
           "ses:SendRawEmail",
           "ses:SendTemplatedEmail"
         ]
-        Resource = "arn:aws:ses:${var.ses_region}:${data.aws_caller_identity.current.account_id}:identity/${var.ses_identity}"
+        Resource = concat(
+          ["arn:aws:ses:${var.ses_region}:${data.aws_caller_identity.current.account_id}:identity/${var.ses_identity}"],
+          [for name in [
+            "jouft-subscription-v1", "jouft-signup-welcome-v1", "jouft-shipping-label-v1",
+            "jouft-offer-update-v1", "jouft-forgot-password-v1",
+            "jouft-shipping-reminder-v1", "jouft-shipping-tracking-update-v1"
+          ] : "arn:aws:ses:${var.ses_region}:${data.aws_caller_identity.current.account_id}:template/${name}"]
+        )
       }
     ]
   })
