@@ -268,13 +268,14 @@ def drain(db, settings, only_event=None, limit=100):
         # acceptance therefore leaves a reviewable unknown, not replayable work.
         try:
             current = db.get_trade_shipment_by_id(payload['shipment_id']) if payload.get('shipment_id') else None
-            obsolete = (payload['kind'] == 'tracking' and (not current or canonical(current.get('tracking_status') or current.get('status')) != payload.get('tracking_status')))
+            obsolete = (payload['kind'] == 'tracking' and (not current or canonical(current.get('tracking_status') or current.get('status')) != payload.get('tracking_status') or current.get('tracking_number') != payload.get('tracking_number')))
             if payload['kind'] == 'reminder':
-                obsolete = not current or canonical(current.get('status')) != 'label_created'
+                obsolete = not current or canonical(current.get('status')) != 'label_created' or current.get('tracking_number') != payload.get('tracking_number')
                 trade = db.get_trade_offer_by_id(payload['offer_id'])
                 obsolete = obsolete or bool(trade and trade.get('status') != 'accepted')
             if payload['kind'] == 'label':
-                obsolete = not current or current.get('tracking_number') != payload.get('tracking_number')
+                trade = db.get_trade_offer_by_id(payload['offer_id'])
+                obsolete = not current or current.get('status') == 'cancelled' or current.get('tracking_number') != payload.get('tracking_number') or bool(trade and trade.get('status') != 'accepted')
             if obsolete:
                 result = 'skipped_superseded'
             elif channel == 'push':

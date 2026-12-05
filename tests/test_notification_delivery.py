@@ -286,3 +286,12 @@ def test_ses_sdk_cannot_retry_non_idempotent_sends_outside_the_ledger():
     assert captured['service']=='ses'
     assert captured['config'].retries['total_max_attempts']==1
     assert captured['config'].connect_timeout==5 and captured['config'].read_timeout==20
+
+
+def test_pending_reminder_cannot_send_an_obsolete_replaced_label(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    _,db,settings,_,_=flow;row,key=reminder_ready(flow)
+    db.execute('UPDATE trade_shipments SET tracking_number=? WHERE shipment_id=?',('NEW-LABEL',row['shipment_id']));db.commit()
+    delivery.drain(db,settings,only_event=key)
+    assert calls==[]
+    assert db.fetchone('SELECT last_result FROM notification_deliveries WHERE event_id=?',(key,))[0]=='skipped_superseded'
