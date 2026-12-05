@@ -1,0 +1,110 @@
+{
+  "builds": [
+    {
+      "environment": "staging",
+      "platform": "android",
+      "id": "e76374f1-2a17-4d56-9ac6-d632fb441442",
+      "status": "FINISHED",
+      "artifact_url": "https://expo.dev/artifacts/eas/fd3J_k62wXeWOeKN21QmNzeQZw3qCf6SRllPsbL2x3s.apk",
+      "source": "d98420aec446c424feee7f7db3cbee3da43bf5f5",
+      "version": "0.1.0",
+      "build": "5"
+    },
+    {
+      "environment": "staging",
+      "platform": "ios",
+      "id": "c20b572b-fd77-4811-a009-e8a1aa2d101c",
+      "status": "FINISHED",
+      "artifact_url": "https://expo.dev/artifacts/eas/Llsj3Y1qrTsjfTIjiQEmVv4lvvGhn7gpql6QgfTvjOA.ipa",
+      "source": "d98420aec446c424feee7f7db3cbee3da43bf5f5",
+      "version": "0.1.0",
+      "build": "71"
+    },
+    {
+      "environment": "prod",
+      "platform": "android",
+      "id": "c9f66d85-7e4d-42ea-bd35-a17838956ace",
+      "status": "FINISHED",
+      "artifact_url": "https://expo.dev/artifacts/eas/MABEk0GqBm3mFa0GfrW3NTq7qbJnQLI_K8y2awuByHk.apk",
+      "source": "d98420aec446c424feee7f7db3cbee3da43bf5f5",
+      "version": "1.0.0",
+      "build": "14"
+    },
+    {
+      "environment": "prod",
+      "platform": "ios",
+      "id": "c7097fed-47be-48f1-a1b2-d337f71c2896",
+      "status": "FINISHED",
+      "artifact_url": "https://expo.dev/artifacts/eas/PX9XTd8ZWDMeOTn14Jx0NLxf-cFMihgqL2xWgEaSaBg.ipa",
+      "source": "d98420aec446c424feee7f7db3cbee3da43bf5f5",
+      "version": "1.0.0",
+      "build": "5"
+    }
+  ],
+  "submissions": [
+    {
+      "environment": "staging",
+      "id": "ffbe15f5-4e51-4e09-98a8-ba66774f7577",
+      "status": "FINISHED",
+      "asc_app_id": "6791465341"
+    },
+    {
+      "environment": "prod",
+      "id": "1078eb25-e241-4fdf-8e34-90202e47e82c",
+      "status": "FINISHED",
+      "asc_app_id": "6826942359"
+    }
+  ],
+  "verified_binaries": [
+    {
+      "environment": "staging",
+      "build_id": "c20b572b-fd77-4811-a009-e8a1aa2d101c",
+      "bundle_id": "com.jouft.app.dev",
+      "version": "0.1.0",
+      "build_number": "71",
+      "sha256": "e4d1b51d4f40149146fdd5652161906223830c7847529084fde3976eeb591078",
+      "artifact_url": "https://expo.dev/artifacts/eas/Llsj3Y1qrTsjfTIjiQEmVv4lvvGhn7gpql6QgfTvjOA.ipa",
+      "embedded_api_origin": "https://staging.jouft.com",
+      "clerk_key_matches_deployed_environment": true
+    },
+    {
+      "environment": "staging",
+      "build_id": "e76374f1-2a17-4d56-9ac6-d632fb441442",
+      "package_id": "com.jouft.app.dev",
+      "version": "0.1.0",
+      "build_number": "5",
+      "sha256": "642bcf2611e7a1f6971708825fc0f8f78ccbe1b971df60b86a6a02fef667d318",
+      "artifact_url": "https://expo.dev/artifacts/eas/fd3J_k62wXeWOeKN21QmNzeQZw3qCf6SRllPsbL2x3s.apk",
+      "embedded_api_origin": "https://staging.jouft.com",
+      "clerk_key_matches_deployed_environment": true
+    },
+    {
+      "environment": "prod",
+      "build_id": "c7097fed-47be-48f1-a1b2-d337f71c2896",
+      "bundle_id": "com.jouft.app",
+      "version": "1.0.0",
+      "build_number": "5",
+      "sha256": "9dbc108f7fa21934848149b7d5b0dda05661c07eac447fcb3e1810a0d13f9fc0",
+      "artifact_url": "https://expo.dev/artifacts/eas/PX9XTd8ZWDMeOTn14Jx0NLxf-cFMihgqL2xWgEaSaBg.ipa",
+      "embedded_api_origin": "https://api.jouft.com",
+      "clerk_key_matches_deployed_environment": true
+    },
+    {
+      "environment": "prod",
+      "build_id": "c9f66d85-7e4d-42ea-bd35-a17838956ace",
+      "package_id": "com.jouft.app",
+      "version": "1.0.0",
+      "build_number": "14",
+      "sha256": "ebfec1d81824e7e38c75320afca6f4ef3745b7dc6954506a4b84ac9bb19814af",
+      "artifact_url": "https://expo.dev/artifacts/eas/MABEk0GqBm3mFa0GfrW3NTq7qbJnQLI_K8y2awuByHk.apk",
+      "embedded_api_origin": "https://api.jouft.com",
+      "clerk_key_matches_deployed_environment": true,
+      "signer_matches_previous_production_apk": true,
+      "signing_certificate_sha256": "1c502054a1bad46096ea51847e2d2f5f3789c9f1b1bbb95faa9d033f2945bb24"
+    }
+  ],
+  "distribution": {
+    "android": "Expo downloadable APK, not Google Play",
+    "ios": "Existing TestFlight targets; EAS submissions FINISHED; individual Apple processing not asserted"
+  }
+}

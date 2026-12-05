@@ -1,0 +1,147 @@
+{
+  "backend_tests": 1038,
+  "client_tests": 193,
+  "postgres_concurrent_connections": 8,
+  "postgres_unique_delivery_attempts": 4,
+  "runtime": {
+    "staging": {
+      "environment": "staging",
+      "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261204-notification-complete",
+      "previous": {
+        "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:30",
+        "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:21"
+      },
+      "deployed": {
+        "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:31",
+        "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:22"
+      },
+      "image_digests": [
+        "sha256:4b7fc83bb2cd30362ee92a516a674ed5a1b6b129a363f37571fdce0af832ce9e"
+      ],
+      "health": 200,
+      "authenticated_routes_require_login": true,
+      "background_tracking_owner": "analysis-worker",
+      "auto_track": true,
+      "runtime_credentials_preserved": true,
+      "services": [
+        {
+          "name": "valueai-staging-api",
+          "running": 1,
+          "desired": 1
+        },
+        {
+          "name": "valueai-staging-analysis-worker",
+          "running": 1,
+          "desired": 1
+        }
+      ]
+    },
+    "prod": {
+      "environment": "prod",
+      "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:release-20261204-notification-complete",
+      "previous": {
+        "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:210",
+        "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:78"
+      },
+      "deployed": {
+        "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:211",
+        "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:79"
+      },
+      "image_digests": [
+        "sha256:beae15e5c76d7c8133c9bedf367f8490a89818f6a494642c738cf8eafe49c968",
+        "sha256:beae15e5c76d7c8133c9bedf367f8490a89818f6a494642c738cf8eafe49c968"
+      ],
+      "health": 200,
+      "authenticated_routes_require_login": true,
+      "background_tracking_owner": "analysis-worker",
+      "auto_track": true,
+      "runtime_credentials_preserved": true,
+      "services": [
+        {
+          "name": "valueai-mvp-api",
+          "running": 2,
+          "desired": 2
+        },
+        {
+          "name": "valueai-mvp-analysis-worker",
+          "running": 2,
+          "desired": 2
+        }
+      ]
+    }
+  },
+  "audits": {
+    "staging": [
+      {
+        "ses_sdk_total_attempts": 1
+      },
+      {
+        "delivery_states": [
+          {
+            "state": "suppressed",
+            "channel": "push",
+            "count": 68
+          },
+          {
+            "state": "suppressed",
+            "channel": "email",
+            "count": 17
+          }
+        ],
+        "pre_cutover_events_eligible_or_sent": 0,
+        "duplicate_accepted_delivery_keys": 0
+      }
+    ],
+    "prod": [
+      {
+        "ses_sdk_total_attempts": 1
+      },
+      {
+        "delivery_states": [
+          {
+            "state": "suppressed",
+            "channel": "push",
+            "count": 126
+          },
+          {
+            "state": "suppressed",
+            "channel": "email",
+            "count": 23
+          }
+        ],
+        "pre_cutover_events_eligible_or_sent": 0,
+        "duplicate_accepted_delivery_keys": 0
+      }
+    ]
+  },
+  "provider_checks": {
+    "staging": [
+      {
+        "ses_sdk_total_attempts": 1,
+        "simulator_result": "sent_ses"
+      }
+    ],
+    "prod": [
+      {
+        "ses_sdk_total_attempts": 1,
+        "simulator_result": "sent_ses"
+      }
+    ]
+  },
+  "assets": {
+    "staging": {
+      "assets": [
+        "/assets/index-B7h0ZZLG.js",
+        "/assets/index-D1z53O5F.css"
+      ],
+      "unauthenticated_audit_endpoint": 401
+    },
+    "prod": {
+      "assets": [
+        "/assets/index-B7h0ZZLG.js",
+        "/assets/index-D1z53O5F.css"
+      ],
+      "unauthenticated_audit_endpoint": 401
+    }
+  }
+}

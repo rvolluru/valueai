@@ -1,6 +1,7 @@
 # Jouft listing analysis: complete process
 
-Notification delivery hardening — December 4, 2026 (**implemented locally; rollout pending**).
+Notification delivery hardening — December 4, 2026 (**server/web and worker deployed
+and verified in staging and production; mobile update required**).
 Migrations `0021_notification_delivery` and `0022_notification_semantic_identity` add a durable event ledger, per-recipient/channel
 outbox, attempt history and one-time cutover timestamp. Existing notification history
 and label events seed suppression records; migration never sends or clears history.
@@ -28,8 +29,9 @@ cursors hydrate history silently and only alert for fresh unread events beyond t
 watermark. Background OS pushes come from the server, not a second local poll alert.
 The label purchaser's history entry is already read because the explicit purchase
 confirmation is visible; the counterpart receives the canonical label-ready event.
-Native source changes require a new mobile binary; server/web rollout alone cannot
-replace an already installed native client. Analysis decisions and publication gates
+New Android binaries are available through Expo and iOS submissions to the existing
+TestFlight targets completed. Existing installations must update; server/web rollout
+alone cannot replace an installed native client. Analysis decisions and publication gates
 are unchanged.
 
 Release status — December 4, 2026 (**web/API and worker deployed and verified in
@@ -43,11 +45,12 @@ and task-role template permissions are configured, with simulator sends accepted
 from both environments. See `docs/releases/PRODUCTION_2026-12-04.md` for rollout evidence.
 
 For web/API and worker code included in this release, this verified status supersedes
-older local-only deployment labels below. Native source changes have compiled for
-iOS and Android but still require separate mobile builds/distribution; no new mobile
-binary or store release is claimed.
+older local-only deployment labels below. Updated native binaries were built from `d98420a` and verified for iOS and Android.
+Android APKs are available through Expo, and iOS uploads to existing TestFlight targets
+completed. Existing installations must update. No public App Store/Google Play release
+is claimed; individual Apple processing/tester availability is not asserted here.
 
-Compact marketplace guidance — December 4, 2026 (**web/API deployed; native release pending**).
+Compact marketplace guidance — December 4, 2026 (**web/API deployed; native update available**).
 Web/native display one neutral “Find more matches” panel below the Marketplace
 controls instead of stacked advisory banners. A compact summary combines ready-to-
 review listing counts and preference-suggestion counts. It is collapsed when matches
@@ -59,7 +62,7 @@ to broaden sizes they wear. How matching works moves beside the heading as a com
 help control. Search/Liked guidance, privacy boundaries, eligibility rules and analysis
 are unchanged. Empty states do not duplicate the panel or refer to a dismissed panel.
 
-Profile usability improvements — December 3, 2026 (**web/API deployed; native release pending**).
+Profile usability improvements — December 3, 2026 (**web/API deployed; native update available**).
 Account, Security, Style, Shipping and Subscription use aligned labels/descriptions.
 Web/native size preferences now offer the same complete letter/US clothing and US
 shoe option sets regardless of profile gender. Changing gender does not clear dress
@@ -88,7 +91,7 @@ This changes profile interaction and the options users can save for matching; it
 not alter listing analysis, pricing, matching tolerance or publication gates. No
 schema migration is required for this Profile change.
 
-User-facing terminology — December 3, 2026 (**web/API deployed; native release pending**).
+User-facing terminology — December 3, 2026 (**web/API deployed; native update available**).
 Web/native navigation and listing/trade flows consistently use Marketplace, My Closet,
 Trades and Profile. Internal route keys (`portfolio`, `closet`, `inbox`) and API names
 are unchanged. Photo-check instructions describe identifying the item and checking
@@ -98,7 +101,7 @@ the tab width when necessary.
 Admin diagnostics/provider names remain technical where they identify actual models.
 This copy/layout change does not change model calls, analysis or publication rules.
 
-Routine notification presentation — December 3, 2026 (**web/API deployed; native release pending**). New foreground trade/like/shipping activity uses Jouft-styled,
+Routine notification presentation — December 3, 2026 (**web/API deployed; native update available**). New foreground trade/like/shipping activity uses Jouft-styled,
 non-modal banners with View and Dismiss actions on web and native. Completed
 shipping-label creation also uses this presentation, including the five-business-day
 shipping reminder. Purchase/acceptance confirmations and actionable error dialogs
@@ -117,7 +120,7 @@ schedule duplicate local OS banners; background delivery still respects notifica
 preferences and permissions. Existing remote push delivery is unchanged. No model,
 analysis, publication, trade-acceptance or label-purchase decision rules change.
 
-Mobile form layout — December 3, 2026 (**native source only; mobile release pending**).
+Mobile form layout — December 3, 2026 (**native binaries available; device checks remain**).
 The signed-in scrollable workspace and its profile/create/trade action bars share
 keyboard avoidance, within the existing safe area. Bottom tabs and the assistant
 launcher hide while the software keyboard is visible. Forms retain tap-to-submit
@@ -130,7 +133,7 @@ shipping purchase logic change. The iOS simulator profile field and Save action
 were checked with its software keyboard visible; Android and enlarged-text device
 checks remain manual QA work.
 
-Marketplace eligibility guidance — December 3, 2026 (**web/API deployed; native release pending**).
+Marketplace eligibility guidance — December 3, 2026 (**web/API deployed; native update available**).
 Web and mobile request authenticated, read-only `/v1/marketplace/guidance` after the
 marketplace feed finishes paging when fewer than six matches are visible, excluding
 search and Liked views. Guidance uses the viewer's saved profile, published closet
@@ -151,7 +154,7 @@ existing requests and directional matching. No reanalysis, publication, emails o
 model calls are triggered by viewing guidance.
 
 Standardized listing subcategory — December 4, 2026 (**web/API and worker deployed;
-native release pending**). Migration `0019_listing_subcategories` has been applied
+native update available**). Migration `0019_listing_subcategories` has been applied
 locally, on staging and in production.
 
 Listing identity now has a dedicated nullable `subcategory` alongside the broad
@@ -194,7 +197,7 @@ of this change. Chat classification prompts/forms beyond the existing shared
 analysis output are unchanged.
 
 
-Brand-aware original tag sizing — December 3, 2026 (**web/API deployed; native release pending**). Migration `0020_listing_size_details`
+Brand-aware original tag sizing — December 3, 2026 (**web/API deployed; native update available**). Migration `0020_listing_size_details`
 is applied locally, on staging and in production.
 Web and native manual create/edit controls use a shared, pinned registry verified
 December 3, 2026; charts are not fetched dynamically during listing analysis.

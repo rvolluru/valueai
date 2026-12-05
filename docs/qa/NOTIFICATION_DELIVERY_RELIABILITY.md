@@ -1,6 +1,8 @@
 # Notification replay investigation and verification
 
-December 4, 2026. Implementation is local; deployment verification is pending.
+December 4, 2026. Server/web and workers are deployed and verified in staging and
+production. Updated mobile binaries were built and verified; existing installations
+must update.
 
 ## Confirmed design gaps
 
@@ -45,3 +47,14 @@ A provider-accepted email/push is not a verified inbox/device receipt. Unknown
 provider outcomes remain an operational review case rather than an exactly-once
 promise. Mobile source can be compiled here; installed native clients need a new
 binary/distribution to receive client-side fixes.
+
+## Deployment verification
+
+The final runtime rollout is staging API 31 / worker 22 and production API 211 /
+worker 79, with migration versions 0021/0022 present and the 900-second interval
+retained. Both startup/restart audits found zero pre-cutover deliveries eligible/sent
+and zero duplicate accepted delivery keys. SES SDK total attempts=1 was checked
+inside both environments, and simulator sends were accepted. Health/authentication
+and exact served web asset checks passed. The standalone guide is being published
+as a documentation-only image layer; final revisions are recorded in the release
+record `docs/releases/NOTIFICATION_DELIVERY_2026-12-04.md`.

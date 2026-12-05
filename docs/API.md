@@ -585,7 +585,7 @@ application templates; Terraform records the same policy. Simulator tracking-ema
 sends were accepted from both deployed environment task roles.
 
 
-### Durable notification delivery (implemented; rollout pending)
+### Durable notification delivery (deployed and verified in staging and production)
 
 Migrations `0021_notification_delivery` and `0022_notification_semantic_identity` add `notification_policy`,
 `notification_events`, `notification_deliveries` and `notification_delivery_attempts`.
@@ -610,3 +610,8 @@ within event expiry). Stale `sending` claims become unknown after five minutes a
 are never automatically resent. SES/Expo do not supply an end-to-end idempotency
 contract; a crash after provider acceptance may leave a held unknown instead of
 risking a duplicate message. See `docs/qa/NOTIFICATION_DELIVERY_RELIABILITY.md`.
+
+SES send clients set `total_max_attempts=1` so SDK transport retries cannot bypass
+the ledger. Fresh notification history uses ingestion time for foreground cursors;
+quiet historical backfill retains event time. Existing native apps require the new
+client binary to use the single-alert-path/persistent-cursor behavior.
