@@ -1,3 +1,4 @@
+import { notificationCursor } from '../../../packages/app-client/src/notificationCursor.mjs';
 import MarketplaceGuidance from './components/MarketplaceGuidance';
 import ProfileSizeSelect from './components/ProfileSizeSelect';
 import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload } from '../../../packages/app-client/src/profileSettings.mjs';
@@ -3129,11 +3130,6 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   }
   const forcedLogoutRef = useRef(false)
   const profileSetupAutoOpenedRef = useRef(false)
-  const knownIncomingOfferIdsRef = useRef(new Set())
-  const offerStatusByIdRef = useRef(new Map())
-  const shippingSignatureByOfferRef = useRef(new Map())
-  const incomingOfferPollInitializedRef = useRef(false)
-  const seenServerNotificationIdsRef = useRef(new Set())
   const profileQuizHydrationStartedRef = useRef('')
   const lastLoadedProfileQuizRef = useRef(null)
   const profileQuizLoadPromiseRef = useRef(null)
@@ -3553,40 +3549,31 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   useEffect(() => {
     let cancelled = false
 
-    let initialized = false
+    const cursorKey = `${notificationStorageKey}.cursor.${apiBaseUrl}`
+    let stored = null
+    try { stored = window.localStorage.getItem(cursorKey) } catch {}
+    const cursor = notificationCursor(stored)
+    let polling = false
     async function pollServerNotifications() {
+      if (polling) return
+      polling = true
       try {
         const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-        const payload = await fetchNotificationsRemote({
-          apiBaseUrl,
-          apiKey: clerkEnabled ? '' : apiKey.trim(),
-          bearerToken,
-          limit: 50,
-        })
+        const payload = await fetchNotificationsRemote({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim(), bearerToken, limit: 50 })
         if (cancelled) return
         const items = Array.isArray(payload?.items) ? payload.items : []
-        setNotifications(previous => previous.map(entry => {
-          const server = items.find(item => item.notification_id === entry.serverId)
-          return server ? { ...entry, read: Boolean(server.read_at) } : entry
-        }))
-        items.slice().reverse().forEach((item) => {
-          const id = String(item?.notification_id || item?.id || '')
-          if (!id || seenServerNotificationIdsRef.current.has(id)) return
-          seenServerNotificationIdsRef.current.add(id)
-          addAppNotification({
-            type: item?.type || 'notification',
-            title: item?.title || 'Notification',
-            body: item?.body || '',
-            actionTab: item?.action_tab === 'marketplace' ? 'market' : (item?.action_tab || 'inbox'),
-            entityId: item?.entity_id || '',
-            serverId: id,
-            createdAt: item.created_at,
-            read: Boolean(item.read_at),
-            notify: initialized,
-          })
+        const alertIds = new Set(cursor.receive(items).map(item => item.notification_id || item.id))
+        // Persist before displaying: a reload cannot replay the same banner.
+        try { window.localStorage.setItem(cursorKey, cursor.serialize()) } catch {}
+        items.slice().reverse().forEach(item => {
+          const id = String(item.notification_id || item.id || '')
+          if (!id) return
+          addAppNotification({ type: item.type || 'notification', title: item.title || 'Notification',
+            body: item.body || '', actionTab: item.action_tab === 'marketplace' ? 'market' : (item.action_tab || 'inbox'),
+            entityId: item.entity_id || '', serverId: id, createdAt: item.created_at, read: Boolean(item.read_at),
+            notify: alertIds.has(id) })
         })
-        initialized = true
-      } catch {}
+      } catch {} finally { polling = false }
     }
 
     pollServerNotifications()
@@ -3595,7 +3582,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [apiBaseUrl, apiKey, clerkEnabled, getBearerToken])
+  }, [apiBaseUrl, apiKey, clerkEnabled, getBearerToken, notificationStorageKey])
 
   async function loadProfileQuizIntoState({ force = false } = {}) {
     if (!force && profileQuizLoadPromiseRef.current) return profileQuizLoadPromiseRef.current
@@ -4030,73 +4017,6 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
             return next
           })
         }
-        const pendingReceived = items.filter((offer) => (
-          String(offer?.status || '').toLowerCase() === 'pending'
-          && isOfferReceivedByCurrentUser(offer, actorSubject)
-        ))
-        const currentIds = new Set(pendingReceived.map((offer) => String(offer?.offer_id || '')).filter(Boolean))
-        const previousIds = knownIncomingOfferIdsRef.current
-        const newOffers = pendingReceived.filter((offer) => {
-          const id = String(offer?.offer_id || '')
-          return id && !previousIds.has(id)
-        })
-        knownIncomingOfferIdsRef.current = currentIds
-        const previousStatusById = offerStatusByIdRef.current
-        const nextStatusById = new Map(previousStatusById)
-        const acceptedOffers = []
-        items.forEach((offer) => {
-          const offerId = String(offer?.offer_id || '')
-          if (!offerId) return
-          const status = String(offer?.status || '').toLowerCase()
-          const previousStatus = String(previousStatusById.get(offerId) || '').toLowerCase()
-          if (status === 'accepted' && previousStatus && previousStatus !== 'accepted') {
-            acceptedOffers.push(offer)
-          }
-          nextStatusById.set(offerId, status)
-        })
-        offerStatusByIdRef.current = nextStatusById
-        if (!incomingOfferPollInitializedRef.current) {
-          incomingOfferPollInitializedRef.current = true
-          const initializedAcceptedOffers = items.filter((offer) => String(offer?.status || '').toLowerCase() === 'accepted')
-          for (const offer of initializedAcceptedOffers) {
-            const offerId = String(offer?.offer_id || '')
-            if (!offerId) continue
-            try {
-              const payload = await fetchShippingLabelsRemote({
-                apiBaseUrl,
-                apiKey: clerkEnabled ? '' : apiKey.trim(),
-                bearerToken,
-                offerId,
-              })
-              const shipments = Array.isArray(payload?.shipments) ? payload.shipments : []
-              shippingSignatureByOfferRef.current.set(offerId, shippingLabelSignature(shipments))
-              if (inboxActive) setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }))
-            } catch {}
-          }
-          return
-        }
-        if (newOffers.length > 0) {
-          newOffers.forEach((offer) => {
-            addAppNotification({
-              type: 'trade-received',
-              title: 'Trade offer received',
-              notify: true,
-              body: incomingTradeNotificationText([offer]),
-              actionTab: 'inbox',
-              entityId: offer?.offer_id || '',
-            })
-          })
-        }
-        acceptedOffers.forEach((offer) => {
-          addAppNotification({
-            type: 'trade-accepted',
-            title: 'Trade accepted',
-              notify: true,
-            body: `Trade accepted for ${notificationOfferTitle(offer)}.`,
-            actionTab: 'inbox',
-            entityId: offer?.offer_id || '',
-          })
-        })
         const acceptedForShipping = items.filter((offer) => String(offer?.status || '').toLowerCase() === 'accepted')
         for (const offer of acceptedForShipping) {
           const offerId = String(offer?.offer_id || '')
@@ -4109,22 +4029,12 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
               offerId,
             })
             const shipments = Array.isArray(payload?.shipments) ? payload.shipments : []
-            const previousSignature = shippingSignatureByOfferRef.current.get(offerId) || ''
-            const nextSignature = shippingLabelSignature(shipments)
-            const hadLabel = previousSignature.includes('label:yes')
-            const hasLabel = nextSignature.includes('label:yes')
-            shippingSignatureByOfferRef.current.set(offerId, nextSignature)
-            if (inboxActive) setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }))
-            if (previousSignature && hasLabel && !hadLabel) {
-              addAppNotification({
-                type: 'shipping-label',
-                title: 'Shipping label created',
-              notify: true,
-                body: `Shipping label is ready for ${notificationOfferTitle(offer)}.`,
-                actionTab: 'inbox',
-                entityId: offerId,
-              })
+            if (cancelled) return
+            if (inboxActive) {
+              setShippingLabelsByOffer(prev => ({ ...prev, [offerId]: shipments }))
+              if (Array.isArray(payload.shipping_progress)) setIncomingOffers(prev => prev.map(item => item.offer_id === offerId ? { ...item, shipping_progress: payload.shipping_progress } : item))
             }
+
           } catch {}
         }
       } catch {

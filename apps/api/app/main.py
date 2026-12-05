@@ -3207,18 +3207,18 @@ def _is_expo_push_token(token: str) -> bool:
     ) and s.endswith("]")
 
 
-def _send_expo_push_notification(*, db: Database, settings: Settings, notification: dict) -> None:
+def _send_expo_push_notification(*, db: Database, settings: Settings, notification: dict) -> str:
     if not settings.expo_push_enabled:
-        return
+        return "skipped_push"
     owner_subject = str(notification.get("owner_subject") or "").strip()
     if not owner_subject:
-        return
+        return "skipped_push"
     category = _notification_category(str(notification.get("type") or ""))
     if not _owner_allows_push_category(db, owner_subject, category):
-        return
+        return "skipped_push"
     tokens = [token for token in db.list_user_push_tokens(owner_subject) if _is_expo_push_token(token)]
     if not tokens:
-        return
+        return "skipped_push"
     messages = [
         {
             "to": token,
@@ -3248,24 +3248,31 @@ def _send_expo_push_notification(*, db: Database, settings: Settings, notificati
                 status_code=response.status_code,
                 response=response.text[:500],
             )
-            return
+            return "rejected_push_rate_limit" if response.status_code == 429 else "unknown_push_http"
         payload = response.json()
         tickets = payload.get("data") if isinstance(payload, dict) else None
         if isinstance(tickets, dict):
             tickets = [tickets]
-        if not isinstance(tickets, list):
-            return
+        if not isinstance(tickets, list) or len(tickets) != len(tokens):
+            return "unknown_push_response"
+        had_error = False
         for token, ticket in zip(tokens, tickets):
-            if not isinstance(ticket, dict):
+            if not isinstance(ticket, dict) or ticket.get("status") not in {"ok", "error"}:
+                had_error = True
                 continue
             if ticket.get("status") == "error":
+                had_error = True
                 details = ticket.get("details") if isinstance(ticket.get("details"), dict) else {}
                 error = str(details.get("error") or ticket.get("message") or "")
                 log_json("expo_push_ticket_error", owner_subject=owner_subject, error=error[:300])
                 if error == "DeviceNotRegistered":
                     db.disable_user_push_token(token)
+        if had_error:
+            return "unknown_push_partial"
     except Exception as exc:
-        log_json("expo_push_exception", owner_subject=owner_subject, error=str(exc)[:500])
+        log_json("expo_push_exception", owner_subject=owner_subject, error_type=type(exc).__name__)
+        return "unknown_push"
+    return "sent_push"
 
 
 def _create_user_notification_and_push(
@@ -3280,19 +3287,23 @@ def _create_user_notification_and_push(
     body: str,
     entity_id: str | None = None,
     action_tab: str | None = None,
+    event_key: str | None = None,
 ) -> dict:
-    notification = db.create_user_notification(
-        notification_id=notification_id,
-        owner_subject=owner_subject,
-        actor_subject=actor_subject,
-        type=type,
-        title=title,
-        body=body,
-        entity_id=entity_id,
-        action_tab=action_tab,
-    )
-    _send_expo_push_notification(db=db, settings=settings, notification=notification)
+    from .notification_delivery import record_notification, drain
+    key, notification = record_notification(db, dict(notification_id=notification_id,
+        owner_subject=owner_subject, actor_subject=actor_subject, type=type, title=title,
+        body=body, entity_id=entity_id, action_tab=action_tab), source_key=event_key)
+    drain(db, settings, only_event=key)
     return notification
+
+
+@app.get('/v1/admin/notification-deliveries')
+def admin_notification_deliveries(state: str = Query('unknown', pattern='^(unknown|failed|expired|pending|sent|skipped|suppressed|sending)$'), principal: AuthPrincipal = Depends(require_admin_user), db: Database = Depends(get_db)):
+    counts = db.fetchall("SELECT state,channel,COUNT(*) FROM notification_deliveries GROUP BY state,channel")
+    attempts = db.fetchall(f"SELECT event_id,owner_subject,channel,attempts,last_result,updated_at FROM notification_deliveries WHERE state={db.param} ORDER BY updated_at DESC LIMIT 100",(state,))
+    db.commit()
+    return {'counts': [{'state':r[0],'channel':r[1],'count':r[2]} for r in counts],
+            'deliveries': [dict(zip(['event_id','owner_subject','channel','attempts','last_result','updated_at'],r)) for r in attempts]}
 
 
 @app.post("/v1/me/push-token")
@@ -3853,6 +3864,7 @@ def _handle_stripe_billing_status_webhook(db: Database, settings: Settings, obj:
             notification_id=str(uuid.uuid4()),
             owner_subject=owner_subject,
             actor_subject=None,
+            event_key=str(obj.get("id") or "") + ":" + status,
             type="subscription-payment-failed",
             title="Payment failed",
             body="Your subscription payment could not be processed. Update your payment method in Profile.",
@@ -3874,6 +3886,7 @@ def _handle_stripe_billing_status_webhook(db: Database, settings: Settings, obj:
             notification_id=str(uuid.uuid4()),
             owner_subject=owner_subject,
             actor_subject=None,
+            event_key=str(obj.get("id") or "") + ":" + status,
             type="subscription-payment-recovered",
             title="Payment processed",
             body="Your subscription payment was processed successfully.",
@@ -7785,8 +7798,9 @@ def _send_tracking_update_email_if_configured(
                     },
                 )
             return "sent_ses"
-        except Exception:
-            return "failed_ses"
+        except Exception as exc:
+            from .notification_delivery import email_failure
+            return email_failure(exc)
 
     def _send_via_smtp(recipient_email: str) -> str:
         host = str(settings.smtp_host or "").strip()
@@ -7806,8 +7820,10 @@ def _send_tracking_update_email_if_configured(
                     smtp.login(settings.smtp_username, settings.smtp_password or "")
                 smtp.send_message(msg)
             return "sent_smtp"
+        except smtplib.SMTPResponseException:
+            return "rejected_smtp"
         except Exception:
-            return "failed_smtp"
+            return "unknown_smtp"
 
     provider = str(settings.email_provider or "auto").strip().lower()
     if provider == "ses":
@@ -7817,98 +7833,29 @@ def _send_tracking_update_email_if_configured(
     ses_result = _send_via_ses(recipient)
     if ses_result == "sent_ses":
         return ses_result
+    if ses_result.startswith("unknown"):
+        return ses_result
     smtp_result = _send_via_smtp(recipient)
     if smtp_result == "sent_smtp":
         return smtp_result
-    if ses_result.startswith("failed"):
+    if ses_result.startswith(("failed", "rejected", "unknown")):
         return ses_result
-    if smtp_result.startswith("failed"):
+    if smtp_result.startswith(("failed", "rejected", "unknown")):
         return smtp_result
     return "skipped_not_configured"
 
 
-def _notify_shipment_tracking_update(*, db: Database, settings: Settings, shipment: dict, previous_status: str | None, next_status: str | None) -> None:
-    if str(previous_status or "").strip().lower() == str(next_status or "").strip().lower():
-        return
-    status_label = _tracking_status_label(next_status)
-    offer_id = str(shipment.get("offer_id") or "")
-    tracking_number = str(shipment.get("tracking_number") or "").strip()
-    title = f"Shipment {status_label.lower()}"
-    body = f"{shipment.get('carrier') or 'Carrier'} tracking {tracking_number or 'is'}: {status_label}."
-    for owner_subject in {str(shipment.get("from_subject") or ""), str(shipment.get("to_subject") or "")}:
-        if not owner_subject:
-            continue
-        _create_user_notification_and_push(
-            db=db,
-            settings=settings,
-            notification_id=str(uuid.uuid4()),
-            owner_subject=owner_subject,
-            actor_subject=str(shipment.get("from_subject") or "") or None,
-            type="shipping-tracking",
-            title=title,
-            body=body,
-            entity_id=offer_id,
-            action_tab="inbox",
-        )
-        snapshot = _subject_shipping_snapshot(db, owner_subject, settings)
-        email_status = _send_tracking_update_email_if_configured(
-            settings=settings,
-            to_email=snapshot.get("email"),
-            customer_name=snapshot.get("name"),
-            offer_id=offer_id,
-            tracking_number=tracking_number,
-            carrier=str(shipment.get("carrier") or ""),
-            service_level=str(shipment.get("service_level") or ""),
-            status_label=status_label,
-            status_details=str(shipment.get("tracking_status_details") or "") or None,
-            tracking_eta=str(shipment.get("tracking_eta") or "") or None,
-        )
-        log_json(
-            "shipping_tracking_update_notified",
-            shipment_id=shipment.get("shipment_id"),
-            offer_id=offer_id,
-            owner_subject=owner_subject,
-            previous_status=previous_status,
-            next_status=next_status,
-            email_status=email_status,
-        )
-
-
 def _refresh_shipment_tracking_status(*, db: Database, settings: Settings, shipment: dict, notify: bool = True) -> dict:
-    current_status = str(shipment.get("status") or "").strip().lower()
-    if current_status in {"delivered", "cancelled"}:
+    if str(shipment.get('status') or '').lower() in {'delivered', 'cancelled'}:
         return shipment
-    snapshot = _shippo_tracking_snapshot(
-        settings=settings,
-        carrier=str(shipment.get("carrier") or ""),
-        tracking_number=str(shipment.get("tracking_number") or ""),
-    )
+    snapshot = _shippo_tracking_snapshot(settings=settings, carrier=shipment.get('carrier'), tracking_number=shipment.get('tracking_number'))
     if not snapshot:
         return shipment
-    tracked_status = str(snapshot.get("status") or "").strip().lower()
-    if tracked_status in {"label_created", "shipped", "out_for_delivery", "delivered", "returned", "exception"}:
-        previous_tracking_status = str(shipment.get("tracking_status") or shipment.get("status") or "").strip().lower()
-        updated = db.update_trade_shipment_tracking(
-            shipment_id=str(shipment.get("shipment_id") or ""),
-            status=tracked_status,
-            tracking_status=str(snapshot.get("tracking_status") or "").strip().lower() or None,
-            tracking_status_details=snapshot.get("tracking_status_details"),
-            tracking_status_updated_at=snapshot.get("tracking_status_updated_at"),
-            tracking_eta=snapshot.get("tracking_eta"),
-            tracking_history=snapshot.get("tracking_history") if isinstance(snapshot.get("tracking_history"), list) else [],
-        )
-        if updated:
-            next_tracking_status = str(updated.get("tracking_status") or updated.get("status") or "").strip().lower()
-            if notify:
-                _notify_shipment_tracking_update(
-                    db=db,
-                    settings=settings,
-                    shipment=updated,
-                    previous_status=previous_tracking_status,
-                    next_status=next_tracking_status,
-                )
-            return updated
-    return shipment
+    from .notification_delivery import transition, drain
+    key = transition(db, str(shipment['shipment_id']), snapshot, notify=notify)
+    if key:
+        drain(db, settings, only_event=key)
+    return db.get_trade_shipment_by_id(shipment['shipment_id']) or shipment
 
 
 CONTIGUOUS_SHIPPING_STATES = frozenset("AL AZ AR CA CO CT DE FL GA ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
@@ -8118,8 +8065,9 @@ def _send_label_email_if_configured(
                     },
                 )
             return "sent_ses"
-        except Exception:
-            return "failed_ses"
+        except Exception as exc:
+            from .notification_delivery import email_failure
+            return email_failure(exc)
 
     def _send_via_smtp(recipient: str) -> str:
         host = str(settings.smtp_host or "").strip()
@@ -8139,8 +8087,10 @@ def _send_label_email_if_configured(
                     smtp.login(settings.smtp_username, settings.smtp_password or "")
                 smtp.send_message(msg)
             return "sent_smtp"
+        except smtplib.SMTPResponseException:
+            return "rejected_smtp"
         except Exception:
-            return "failed_smtp"
+            return "unknown_smtp"
 
     recipient = str(to_email or "").strip()
     if not recipient:
@@ -8155,12 +8105,14 @@ def _send_label_email_if_configured(
     ses_result = _send_via_ses(recipient)
     if ses_result == "sent_ses":
         return ses_result
+    if ses_result.startswith("unknown"):
+        return ses_result
     smtp_result = _send_via_smtp(recipient)
     if smtp_result == "sent_smtp":
         return smtp_result
-    if ses_result.startswith("failed"):
+    if ses_result.startswith(("failed", "rejected", "unknown")):
         return ses_result
-    if smtp_result.startswith("failed"):
+    if smtp_result.startswith(("failed", "rejected", "unknown")):
         return smtp_result
     return "skipped_not_configured"
 
@@ -8231,8 +8183,9 @@ def _send_shipping_reminder_email_if_configured(
                     },
                 )
             return "sent_ses"
-        except Exception:
-            return "failed_ses"
+        except Exception as exc:
+            from .notification_delivery import email_failure
+            return email_failure(exc)
 
     def _send_via_smtp(recipient: str) -> str:
         host = str(settings.smtp_host or "").strip()
@@ -8259,8 +8212,10 @@ def _send_shipping_reminder_email_if_configured(
                     smtp.login(settings.smtp_username, settings.smtp_password or "")
                 smtp.send_message(msg)
             return "sent_smtp"
+        except smtplib.SMTPResponseException:
+            return "rejected_smtp"
         except Exception:
-            return "failed_smtp"
+            return "unknown_smtp"
 
     recipient = str(to_email or "").strip()
     if not recipient:
@@ -8273,12 +8228,14 @@ def _send_shipping_reminder_email_if_configured(
     ses_result = _send_via_ses(recipient)
     if ses_result == "sent_ses":
         return ses_result
+    if ses_result.startswith("unknown"):
+        return ses_result
     smtp_result = _send_via_smtp(recipient)
     if smtp_result == "sent_smtp":
         return smtp_result
-    if ses_result.startswith("failed"):
+    if ses_result.startswith(("failed", "rejected", "unknown")):
         return ses_result
-    if smtp_result.startswith("failed"):
+    if smtp_result.startswith(("failed", "rejected", "unknown")):
         return smtp_result
     return "skipped_not_configured"
 
@@ -8286,48 +8243,26 @@ def _send_shipping_reminder_email_if_configured(
 def _process_shipping_reminders_once(*, settings: Settings) -> None:
     if not settings.shipping_reminder_enabled:
         return
+    from .notification_delivery import drain, queue_reminder
     db = Database(settings.database_url)
-    now = datetime.now(timezone.utc)
-    interval = timedelta(hours=max(1, int(settings.shipping_reminder_interval_hours)))
-    pending = db.list_shipments_pending_reminder()
-    for shipment in pending:
-        try:
-            current = dict(shipment)
-            if settings.shipping_reminder_auto_track:
-                current = _refresh_shipment_tracking_status(db=db, settings=settings, shipment=current)
-            status = str(current.get("status") or "").lower()
-            if status in {"shipped", "out_for_delivery", "delivered", "returned", "exception", "cancelled"}:
-                continue
-            reference_dt = _parse_iso_dt(str(current.get("last_ship_reminder_at") or "")) or _parse_iso_dt(str(current.get("created_at") or ""))
-            if reference_dt and (now - reference_dt) < interval:
-                continue
-            sender = _subject_shipping_snapshot(db, str(current.get("from_subject") or ""), settings)
-            email_status = _send_shipping_reminder_email_if_configured(
-                settings=settings,
-                to_email=sender.get("email"),
-                customer_name=sender.get("name"),
-                offer_id=str(current.get("offer_id") or ""),
-                label_url=str(current.get("label_url") or ""),
-                tracking_number=str(current.get("tracking_number") or ""),
-                carrier=str(current.get("carrier") or ""),
-                service_level=str(current.get("service_level") or ""),
-                reminder_count=int(current.get("ship_reminder_count") or 0) + 1,
-            )
-            if email_status.startswith("sent"):
-                db.mark_shipment_reminder_sent(str(current.get("shipment_id") or ""))
-            log_json(
-                "shipping_reminder_attempt",
-                shipment_id=current.get("shipment_id"),
-                offer_id=current.get("offer_id"),
-                status=current.get("status"),
-                email_status=email_status,
-            )
-        except Exception as exc:
-            log_json(
-                "shipping_reminder_error",
-                shipment_id=shipment.get("shipment_id"),
-                error=str(exc),
-            )
+    try:
+        # Session/advisory lock prevents parallel replicas from scanning the same
+        # work. Durable delivery claims also protect API/worker races and crashes.
+        with db.analysis_execution_lock('shipping-tracking-poll') as acquired:
+            if not acquired:
+                return
+            drain(db, settings)
+            for shipment in db.list_shipments_pending_reminder():
+                try:
+                    current = _refresh_shipment_tracking_status(db=db, settings=settings, shipment=shipment) if settings.shipping_reminder_auto_track else shipment
+                    key = queue_reminder(db, current['shipment_id'], settings.shipping_reminder_interval_hours)
+                    if key:
+                        drain(db, settings, only_event=key)
+                except Exception as exc:
+                    log_json('shipping_reminder_error', shipment_id=shipment['shipment_id'], error_type=type(exc).__name__)
+            drain(db, settings)
+    finally:
+        db.close()
 
 
 async def _shipping_reminder_worker() -> None:
@@ -8396,18 +8331,8 @@ def _auto_create_labels_for_accepted_offer_and_notify(*, db: Database, offer: di
         if preexisting_label_urls.get(leg, "") == label_url:
             continue
 
-        sender_subject = leg[0]
-        sender_snapshot = _subject_shipping_snapshot(db, sender_subject, settings)
-        _send_label_email_if_configured(
-            settings=settings,
-            to_email=sender_snapshot.get("email"),
-            customer_name=sender_snapshot.get("name"),
-            offer_id=offer_id,
-            label_url=label_url,
-            tracking_number=str(created_or_updated.get("tracking_number") or ""),
-            carrier=str(created_or_updated.get("carrier") or ""),
-            service_level=str(created_or_updated.get("service_level") or ""),
-        )
+        from .notification_delivery import queue_label, drain
+        drain(db, settings, only_event=queue_label(db, created_or_updated))
         preexisting_label_urls[leg] = label_url
 
 
@@ -8984,17 +8909,10 @@ def create_shipping_labels(
     shipments = _visible_shipments_for_subject(shipments=shipments_all, subject=principal.subject)
     email_result = "skipped_no_label"
     if created_or_updated and str(created_or_updated.get("label_url") or "").strip():
-        actor_snapshot = _subject_shipping_snapshot(db, principal.subject, settings)
-        email_result = _send_label_email_if_configured(
-            settings=settings,
-            to_email=actor_snapshot.get("email"),
-            customer_name=actor_snapshot.get("name"),
-            offer_id=offer_id,
-            label_url=str(created_or_updated.get("label_url") or ""),
-            tracking_number=str(created_or_updated.get("tracking_number") or ""),
-            carrier=str(created_or_updated.get("carrier") or ""),
-            service_level=str(created_or_updated.get("service_level") or ""),
-        )
+        from .notification_delivery import queue_label, drain
+        results = drain(db, settings, only_event=queue_label(db, created_or_updated))
+        email_result = results[0] if results else 'already_recorded'
+
     return {"offer_id": offer_id, "count": len(shipments), "shipments": shipments, "email_status": email_result}
 
 
@@ -9087,23 +9005,14 @@ def mark_shipping_shipped(
         raise HTTPException(status_code=404, detail="Shipment not found")
     if principal.subject != shipment.get("from_subject"):
         raise HTTPException(status_code=403, detail="Forbidden")
-    previous_status = str(shipment.get("tracking_status") or shipment.get("status") or "").strip().lower()
-    updated = db.update_trade_shipment_tracking(
-        shipment_id=shipment_id,
-        status="shipped",
-        tracking_status="transit",
-        tracking_status_details="Marked shipped by sender",
-        tracking_status_updated_at=utc_now_iso(),
-        tracking_history=shipment.get("tracking_history") or [],
-    )
-    if updated:
-        _notify_shipment_tracking_update(
-            db=db,
-            settings=settings,
-            shipment=updated,
-            previous_status=previous_status,
-            next_status=str(updated.get("tracking_status") or updated.get("status") or "").strip().lower(),
-        )
+    from .notification_delivery import transition, drain
+    key = transition(db, shipment_id, dict(status='shipped', tracking_status='transit',
+        tracking_status_details='Marked shipped by sender', tracking_status_updated_at=utc_now_iso(),
+        tracking_history=shipment.get('tracking_history') or []))
+    if key:
+        drain(db, settings, only_event=key)
+    updated = db.get_trade_shipment_by_id(shipment_id)
+
     return {"shipment": updated or shipment}
 
 

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 """Accepted-trade tracking checks; external delivery is captured, never sent."""
 import httpx
 import pytest
@@ -37,7 +38,7 @@ def test_accepted_trade_tracking_notifies_both_participants_once(flow, monkeypat
         return httpx.Response(200, json={
             'test': True, 'carrier': 'shippo', 'tracking_number': 'SHIPPO_' + code,
             'tracking_status': {'status': code, 'status_details': 'Test ' + code,
-                                'status_date': '2026-12-04T12:00:00Z'},
+                                'status_date': datetime.now(timezone.utc).isoformat()},
             'tracking_history': [{'status': code}],
         })
 
@@ -49,14 +50,16 @@ def test_accepted_trade_tracking_notifies_both_participants_once(flow, monkeypat
         assert result['shipments'][0]['status'] == expected
         assert result['shipping_progress'][0]['tracking_status'] == code.lower()
     assert len(purchases) == 1
-    assert len(emails) == 2
-    assert {p['owner_subject'] for p in pushes} == {'sender', 'recipient'}
-    assert len(pushes) == 2
+    expected_alerts = 0 if code == 'PRE_TRANSIT' else 2
+    assert len(emails) == expected_alerts
+    assert {p['owner_subject'] for p in pushes} == ({'sender', 'recipient'} if expected_alerts else set())
+    assert len(pushes) == expected_alerts
     for subject in ('sender', 'recipient'):
         notifications = db.list_user_notifications(subject)
-        assert len(notifications) == baseline[subject] + 1
+        assert len(notifications) == baseline[subject] + (1 if expected_alerts else 0)
         tracking = [n for n in notifications if n['type'] == 'shipping-tracking']
-        assert len(tracking) == 1
+        assert len(tracking) == (1 if expected_alerts else 0)
+        if not tracking: continue
         assert tracking[0]['entity_id'] == offer['offer_id']
     assert len(requests) == (1 if code == 'DELIVERED' else 2)
 
@@ -72,9 +75,10 @@ def test_background_poll_keeps_shipped_leg_until_delivery(flow, monkeypatch):
     shipment_id = created['shipments'][0]['shipment_id']
     db.update_trade_shipment_tracking(shipment_id=shipment_id, status='shipped', tracking_status='transit')
     assert shipment_id in {s['shipment_id'] for s in db.list_shipments_pending_reminder()}
-    monkeypatch.setattr(m, 'Database', lambda _: db)
+    monkeypatch.setattr(m, 'Database', lambda _: __import__('app.db', fromlist=['Database']).Database(db.url))
     monkeypatch.setattr(m, '_shippo_tracking_snapshot', lambda **kw: {
         'status': 'delivered', 'tracking_status': 'delivered',
+        'tracking_status_updated_at': datetime.now(timezone.utc).isoformat(),
         'tracking_status_details': 'Delivered to recipient',
     })
     monkeypatch.setattr(m, '_send_expo_push_notification', lambda **kw: None)
@@ -98,7 +102,7 @@ def test_background_tracking_does_not_send_dropoff_reminders_after_handoff(flow,
     quote = m.get_shipping_quote('trade', principal, db, settings)
     created = m.create_shipping_labels('trade', ShippingLabelCreateRequest(confirmed=True, rate_id=quote.rate_id), principal, db, settings)
     db.update_trade_shipment_tracking(shipment_id=created['shipments'][0]['shipment_id'], status=status, tracking_status=status)
-    monkeypatch.setattr(m, 'Database', lambda _: db)
+    monkeypatch.setattr(m, 'Database', lambda _: __import__('app.db', fromlist=['Database']).Database(db.url))
     monkeypatch.setattr(m, '_send_shipping_reminder_email_if_configured', lambda **kw: pytest.fail('Unexpected drop-off reminder'))
     settings.shipping_reminder_enabled = True
     settings.shipping_reminder_auto_track = False

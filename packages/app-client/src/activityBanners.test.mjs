@@ -21,5 +21,5 @@ test('foreground trade activity uses banners without scheduling duplicate OS not
 });
 test('category preferences and background notification delivery stay respected',async()=>{
  const off=mobileNotifier(true,false);await off.notify('likes','Like','Update');assert.equal(off.banners.length,0);
- const bg=mobileNotifier(false);await bg.notify('shipping','Shipped','Update');assert.equal(bg.pushes.length,1);
+ const bg=mobileNotifier(false);await bg.notify('shipping','Shipped','Update');assert.equal(bg.pushes.length,0);assert.equal(bg.banners.length,0);
 });

@@ -1,0 +1,215 @@
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+import pytest
+
+from app.auth import AuthPrincipal
+from app.db import Database
+from app.schemas import ShippingLabelCreateRequest
+from app import notification_delivery as delivery
+from test_shipping_purchase_flow import flow
+
+
+def shipment(flow):
+    main, db, settings, _, _ = flow
+    actor = AuthPrincipal('clerk', 'sender', {})
+    quote = main.get_shipping_quote('trade', actor, db, settings)
+    row = main.create_shipping_labels('trade', ShippingLabelCreateRequest(confirmed=True, rate_id=quote.rate_id), actor, db, settings)['shipments'][0]
+    return row
+
+
+def snapshot(status='transit', when=None):
+    return dict(status=delivery.canonical(status), tracking_status=status,
+                tracking_status_updated_at=when or datetime.now(timezone.utc).isoformat(),
+                tracking_status_details='Test movement')
+
+
+def capture(flow, monkeypatch):
+    main, db, settings, _, _ = flow
+    calls = []
+    monkeypatch.setattr(main, '_send_tracking_update_email_if_configured', lambda **kw: calls.append(('email', kw)) or 'sent_test')
+    monkeypatch.setattr(main, '_send_shipping_reminder_email_if_configured', lambda **kw: calls.append(('reminder', kw)) or 'sent_test')
+    monkeypatch.setattr(main, '_send_expo_push_notification', lambda **kw: (calls.append(('push', kw)) or 'sent_test') if kw['notification']['type'] != 'shipping-label' else 'skipped_test')
+    return calls
+
+
+def test_parallel_status_refresh_and_dispatch_are_once_per_recipient_channel(flow, monkeypatch):
+    calls = capture(flow, monkeypatch)
+    _, db, settings, _, _ = flow
+    row = shipment(flow)
+    movement = snapshot()
+    def refresh(_):
+        connection = Database(db.url)
+        try:
+            key = delivery.transition(connection, row['shipment_id'], movement)
+            delivery.drain(connection, settings, only_event=key) if key else None
+        finally: connection.close()
+    with ThreadPoolExecutor(max_workers=8) as pool: list(pool.map(refresh, range(8)))
+    assert [kind for kind, _ in calls].count('email') == 2
+    assert [kind for kind, _ in calls].count('push') == 2
+    assert sum(json.loads(r[0])['kind']=='tracking' for r in db.fetchall('SELECT payload_json FROM notification_events')) == 1
+    assert db.fetchone("SELECT COUNT(*) FROM user_notifications WHERE type='shipping-tracking'")[0] == 2
+    reopened = Database(db.url)
+    delivery.drain(reopened, settings)
+    reopened.close()
+    assert len(calls) == 4
+
+
+def test_status_and_outbox_survive_crash_before_dispatch(flow, monkeypatch):
+    calls = capture(flow, monkeypatch)
+    _, db, settings, _, _ = flow
+    row = shipment(flow)
+    key = delivery.transition(db, row['shipment_id'], snapshot('delivered'))
+    assert db.get_trade_shipment_by_id(row['shipment_id'])['status'] == 'delivered'
+    assert calls == []
+    restart = Database(db.url)
+    delivery.drain(restart, settings, only_event=key)
+    restart.close()
+    assert len(calls) == 4
+
+
+def reminder_ready(flow):
+    row = shipment(flow)
+    _, db, _, _, _ = flow
+    db.execute("INSERT INTO trade_offers (offer_id,target_listing_id,offered_listing_id,from_subject,to_subject,status,created_at,updated_at) VALUES ('trade','listing1','listing2','sender','recipient','accepted','now','now') ON CONFLICT(offer_id) DO NOTHING")
+    now = datetime.now(timezone.utc)
+    db.execute('UPDATE notification_policy SET installed_at=?', ((now-timedelta(days=3)).isoformat(),))
+    db.execute('UPDATE trade_shipments SET created_at=? WHERE shipment_id=?', ((now-timedelta(hours=24, minutes=10)).isoformat(), row['shipment_id']))
+    db.commit()
+    return row, delivery.queue_reminder(db, row['shipment_id'], 24)
+
+
+def test_ambiguous_acceptance_is_not_replayed_after_process_crash(flow, monkeypatch):
+    main, db, settings, _, _ = flow
+    row, key = reminder_ready(flow)
+    sent = []
+    def killed(**kw):
+        sent.append(kw)
+        raise SystemExit('process died after provider accepted')
+    monkeypatch.setattr(main, '_send_shipping_reminder_email_if_configured', killed)
+    with pytest.raises(SystemExit): delivery.drain(db, settings, only_event=key)
+    db.execute("UPDATE notification_deliveries SET updated_at=? WHERE event_id=?", ((datetime.now(timezone.utc)-timedelta(minutes=10)).isoformat(),key));db.commit()
+    delivery.drain(db, settings, only_event=key)
+    assert len(sent) == 1
+    assert db.fetchone('SELECT state FROM notification_deliveries WHERE event_id=?',(key,))[0] == 'unknown'
+    assert delivery.queue_reminder(db, row['shipment_id'], 24) == key
+    delivery.drain(db, settings, only_event=key)
+    assert len(sent) == 1
+
+
+def test_explicit_rejection_retries_are_bounded_and_do_not_reset_on_restart(flow, monkeypatch):
+    main, db, settings, _, _ = flow
+    row, key = reminder_ready(flow)
+    calls = []
+    monkeypatch.setattr(main, '_send_shipping_reminder_email_if_configured', lambda **kw: calls.append(kw) or 'rejected_ses_Throttling')
+    for _ in range(5):
+        db.execute('UPDATE notification_deliveries SET next_attempt_at=? WHERE event_id=?', ('2000-01-01',key));db.commit()
+        restart = Database(db.url)
+        delivery.drain(restart,settings,only_event=key)
+        restart.close()
+    assert len(calls) == 3
+    assert tuple(db.fetchone('SELECT state,attempts FROM notification_deliveries WHERE event_id=?',(key,))) == ('failed',3)
+
+
+def test_historical_reminders_and_tracking_update_silently_without_backlog(flow, monkeypatch):
+    calls = capture(flow, monkeypatch)
+    _, db, settings, _, _ = flow
+    row = shipment(flow)
+    old = (datetime.now(timezone.utc)-timedelta(days=10)).isoformat()
+    db.execute('UPDATE trade_shipments SET created_at=? WHERE shipment_id=?',(old,row['shipment_id']));db.commit()
+    assert delivery.queue_reminder(db,row['shipment_id'],24) is None
+    key = delivery.transition(db,row['shipment_id'],snapshot('delivered',old))
+    delivery.drain(db,settings,only_event=key)
+    assert db.get_trade_shipment_by_id(row['shipment_id'])['status']=='delivered'
+    assert db.fetchone("SELECT COUNT(*) FROM user_notifications WHERE type='shipping-tracking'")[0]==2
+    assert calls==[]
+
+
+def test_normalized_states_and_old_or_regressing_updates_do_not_realert(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    _,db,settings,_,_=flow;row=shipment(flow)
+    assert delivery.transition(db,row['shipment_id'],snapshot('pre_transit')) is None
+    key=delivery.transition(db,row['shipment_id'],snapshot())
+    delivery.drain(db,settings,only_event=key)
+    assert delivery.transition(db,row['shipment_id'],snapshot('shipped')) is None
+    delivery.transition(db,row['shipment_id'],snapshot('unknown'))
+    delivery.transition(db,row['shipment_id'],snapshot('pre_transit',(datetime.now(timezone.utc)-timedelta(days=1)).isoformat()))
+    assert db.get_trade_shipment_by_id(row['shipment_id'])['status']=='shipped'
+    assert len(calls)==4
+
+
+def test_pending_old_status_and_reminder_are_skipped_after_handoff(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    _,db,settings,_,_=flow;row,key=reminder_ready(flow)
+    transit=delivery.transition(db,row['shipment_id'],snapshot())
+    delivered=delivery.transition(db,row['shipment_id'],snapshot('delivered'))
+    delivery.drain(db,settings)
+    assert len(calls)==4
+    assert not any(kind=='reminder' for kind,_ in calls)
+    assert db.fetchone("SELECT COUNT(*) FROM notification_deliveries WHERE event_id=? AND last_result='skipped_superseded'",(transit,))[0]==4
+
+
+def test_repeated_generic_producer_uses_one_durable_event(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    main,db,settings,_,_=flow
+    for i in range(3):
+        main._create_user_notification_and_push(db=db,settings=settings,notification_id=f'fresh-uuid-{i}',
+            owner_subject='sender',actor_subject='recipient',type='trade-accepted',title='Trade accepted',body='Trade accepted.',entity_id='trade')
+    assert len(calls)==1
+    assert len(db.list_user_notifications('sender'))==1
+
+
+def test_provider_errors_only_retry_proven_rejections():
+    from botocore.exceptions import ClientError
+    assert delivery.email_failure(ClientError({'Error':{'Code':'Throttling'}},'SendTemplatedEmail')).startswith('rejected_')
+    assert delivery.email_failure(ClientError({'Error':{'Code':'InternalFailure'}},'SendTemplatedEmail')).startswith('unknown_')
+    assert delivery.email_failure(TimeoutError()).startswith('unknown_')
+
+
+def test_legacy_future_reminder_deadline_is_preserved_but_not_old_unsent_backlog(flow):
+    _,db,_,_,_=flow
+    row,key=reminder_ready(flow)
+    now=datetime.now(timezone.utc)
+    # Move migration after label creation: a previously sent reminder still owns a
+    # legitimate *future* deadline; a legacy unsent label has no new eligibility.
+    db.execute('UPDATE notification_policy SET installed_at=?',((now-timedelta(hours=1)).isoformat(),))
+    db.execute('UPDATE trade_shipments SET last_ship_reminder_at=? WHERE shipment_id=?',((now-timedelta(hours=2)).isoformat(),row['shipment_id']))
+    db.commit()
+    assert delivery.queue_reminder(db,row['shipment_id'],24) is None  # not due yet
+    # A known reminder now due is allowed when its deadline is after the cutover.
+    db.execute('UPDATE trade_shipments SET last_ship_reminder_at=? WHERE shipment_id=?',((now-timedelta(hours=24,minutes=5)).isoformat(),row['shipment_id']))
+    db.commit()
+    assert delivery.queue_reminder(db,row['shipment_id'],24)
+    db.execute('UPDATE trade_shipments SET last_ship_reminder_at=NULL WHERE shipment_id=?',(row['shipment_id'],));db.commit()
+    assert delivery.queue_reminder(db,row['shipment_id'],24) is None
+
+
+def test_migration_seeds_history_without_replaying_existing_notifications(tmp_path, monkeypatch):
+    from app import migrations, main
+    from app.settings import Settings
+    db = Database('sqlite:///'+str(tmp_path/'cutover.db'))
+    with monkeypatch.context() as scoped:
+        scoped.setattr(migrations,'MIGRATIONS',migrations.MIGRATIONS[:-1])
+        db.initialize()
+    db.create_user_notification(notification_id='historic-id',owner_subject='owner',actor_subject='actor',
+        type='trade-accepted',title='Trade accepted',body='Trade accepted.',entity_id='trade',action_tab='inbox')
+    migrations.migrate(db)
+    calls=[]
+    monkeypatch.setattr(main,'_send_expo_push_notification',lambda **kw:calls.append(kw) or 'sent_test')
+    for fresh in ['new-random-1','new-random-2']:
+        notice=main._create_user_notification_and_push(db=db,settings=Settings(),notification_id=fresh,owner_subject='owner',actor_subject='actor',type='trade-accepted',title='Trade accepted',body='Trade accepted.',entity_id='trade',action_tab='inbox')
+        assert notice['notification_id']=='historic-id'
+    assert calls==[]
+    assert len(db.list_user_notifications('owner'))==1
+    assert db.fetchone("SELECT state FROM notification_deliveries")[0]=='suppressed'
+    db.close()
+
+
+def test_expired_pending_deliveries_do_not_return_after_a_restart(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    _,db,settings,_,_=flow;row=shipment(flow)
+    key=delivery.transition(db,row['shipment_id'],snapshot('delivered'))
+    db.execute('UPDATE notification_events SET expires_at=? WHERE event_id=?',('2000-01-01',key));db.commit()
+    delivery.drain(db,settings,only_event=key)
+    assert calls==[]
+    assert db.fetchone("SELECT COUNT(*) FROM notification_deliveries WHERE event_id=? AND state='expired'",(key,))[0]==4

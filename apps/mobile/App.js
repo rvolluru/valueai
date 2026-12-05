@@ -1,3 +1,5 @@
+import { notificationCursor } from '../../packages/app-client/src/notificationCursor.mjs';
+import * as NotificationCursorStore from 'expo-secure-store';
 import MarketplaceGuidance from './src/components/MarketplaceGuidance';
 import ProfileSizeSelect from './src/components/ProfileSizeSelect';
 import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload } from '../../packages/app-client/src/profileSettings.mjs';
@@ -229,7 +231,7 @@ try {
   NotificationsModule.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: AppState.currentState !== 'active',
-      shouldShowList: true,
+      shouldShowList: AppState.currentState !== 'active',
       shouldPlaySound: false,
       shouldSetBadge: false,
     }),
@@ -1659,11 +1661,6 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     () => offerDetailRefreshState === 'ready' ? incomingOffers.find((offer) => offer?.offer_id === selectedOfferId) || null : null,
     [incomingOffers, selectedOfferId, offerDetailRefreshState],
   );
-  const initializedOfferStateRef = useRef(false);
-  const offerStatusMapRef = useRef(new Map());
-	  const initializedShippingStateRef = useRef(false);
-	  const shippingStatusMapRef = useRef(new Map());
-	  const seenServerNotificationIdsRef = useRef(new Set());
 	  const registeredPushTokenRef = useRef('');
 	  const profileSetupCheckedRef = useRef('');
 	  const mainScrollRef = useRef(null);
@@ -2389,10 +2386,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   }
 
   async function sendCategoryAlert(category, title, body) {
-    if (!canSendAlert(category)) return;
+    if (!canSendAlert(category) || AppState.currentState !== 'active') return;
     const action = category === 'likes' ? 'notifications' : 'inbox';
     showActivityBanner({title, message: body, action, label: action === 'inbox' ? 'View trades' : 'View activity'});
-    if (AppState.currentState !== 'active' && canSendLocalNotification()) await sendLocalNotification(title, body);
+    // Background OS delivery belongs to the server's durable push channel.
   }
 
   function toggleAlertPreference(category) {
@@ -3621,40 +3618,6 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
         if (cancelled) return;
         const offers = Array.isArray(payload?.items) ? payload.items : [];
         const actorSubject = String(payload?.actor?.subject || marketplaceActorSubject || clerkUserProfile?.id || '').trim();
-        const nextMap = new Map();
-        offers.forEach((offer) => {
-          const offerId = String(offer?.offer_id || '');
-          if (!offerId) return;
-          nextMap.set(offerId, String(offer?.status || 'pending').toLowerCase());
-        });
-        if (!initializedOfferStateRef.current) {
-          offerStatusMapRef.current = nextMap;
-          initializedOfferStateRef.current = true;
-          return;
-        }
-        const prevMap = offerStatusMapRef.current;
-        for (const [offerId, status] of nextMap.entries()) {
-          const prev = prevMap.get(offerId);
-          if (!prev) {
-            const incoming = offers.find((entry) => String(entry?.offer_id || '') === offerId);
-            const isReceivedOffer = Boolean(
-              incoming
-              && actorSubject
-              && String(incoming?.to_subject || '').trim() === actorSubject,
-            );
-            if (isReceivedOffer) {
-              const title = incoming?.target_listing?.title || incoming?.target_listing_id || 'your listing';
-              sendCategoryAlert('trades', 'New Trade Offer', `You received a new offer for ${title}.`);
-            }
-          } else if (prev !== 'accepted' && status === 'accepted') {
-            const incoming = offers.find((entry) => String(entry?.offer_id || '') === offerId);
-            const title = incoming?.target_listing?.title || incoming?.target_listing_id || 'your listing';
-            sendCategoryAlert('trades', 'Trade Accepted', `A trade was accepted for ${title}.`);
-          }
-        }
-        offerStatusMapRef.current = nextMap;
-
-        const nextShippingMap = new Map();
         const acceptedOffers = offers.filter((offer) => String(offer?.status || '').toLowerCase() === 'accepted');
         for (const offer of acceptedOffers) {
           const offerId = String(offer?.offer_id || '');
@@ -3666,31 +3629,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
             if (shipments.length > 0) {
               setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }));
             }
-            shipments.forEach((shipment) => {
-              const shipmentId = String(shipment?.shipment_id || '');
-              if (!shipmentId) return;
-              const status = String(shipment?.status || 'pending').toLowerCase();
-              const hasLabel = Boolean(String(shipment?.label_url || '').trim());
-              const signature = `${status}:${hasLabel ? 'label' : 'no-label'}:${shipment?.tracking_number || ''}`;
-              const key = `${offerId}:${shipmentId}`;
-              nextShippingMap.set(key, signature);
-              if (!initializedShippingStateRef.current) return;
-              const prevSignature = shippingStatusMapRef.current.get(key);
-              if (!prevSignature) {
-                sendCategoryAlert('shipping', 'Shipping Label Ready', 'A shipping label is available for your accepted trade.');
-                return;
-              }
-              if (prevSignature !== signature) {
-                const alertTitle = hasLabel ? 'Shipping Updated' : 'Shipment Updated';
-                sendCategoryAlert('shipping', alertTitle, `Shipment status is now ${titleCase(status)}.`);
-              }
-            });
           } catch (e) {
             // silent polling failure for a single offer
           }
         }
-        shippingStatusMapRef.current = nextShippingMap;
-        initializedShippingStateRef.current = true;
       } catch (e) {
         // silent polling failure
       }
@@ -3718,42 +3660,30 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     if (!authReady()) return;
     let cancelled = false;
     let timer = null;
-    let notificationsInitialized = false;
+    const cursorKey = `jouft.notification-cursor.${apiBaseUrl}.${marketplaceActorSubject || clerkUserProfile?.id || 'guest'}`.replace(/[^a-zA-Z0-9._-]/g, '_');
+    let cursor = null;
     let polling = false;
     async function pollServerNotifications() {
       if (polling) return;
       polling = true;
       try {
+        if (!cursor) {
+          let saved = null;
+          try { saved = await NotificationCursorStore.getItemAsync(cursorKey); } catch {}
+          cursor = notificationCursor(saved);
+        }
         const payload = await apiClient.listNotifications(50, await authContext());
         if (cancelled) return;
         const items = Array.isArray(payload?.items) ? payload.items : [];
-        // Existing unread activity belongs in the inbox, not a login-time alert.
-        if (!notificationsInitialized) {
-          for (const notification of items) {
-            const id = String(notification?.notification_id || notification?.id || '');
-            if (id) seenServerNotificationIdsRef.current.add(id);
-          }
-          notificationsInitialized = true;
-          return;
-        }
-        for (const notification of items.reverse()) {
-          const notificationId = String(notification?.notification_id || notification?.id || '');
-          if (!notificationId || seenServerNotificationIdsRef.current.has(notificationId)) continue;
-          seenServerNotificationIdsRef.current.add(notificationId);
-          if (notification.read_at) continue;
-          const type = String(notification?.type || '');
+        const alerts = cursor.receive(items);
+        try { await NotificationCursorStore.setItemAsync(cursorKey, cursor.serialize()); } catch {}
+        for (const notification of alerts) {
+          if (cancelled || AppState.currentState !== 'active') break;
+          const type = String(notification.type || '');
           const category = type === 'listing-liked' ? 'likes' : type.includes('shipping') ? 'shipping' : 'trades';
-          await sendCategoryAlert(
-            category,
-            notification?.title || 'Jouft notification',
-            notification?.body || '',
-          );
+          await sendCategoryAlert(category, notification.title || 'Jouft notification', notification.body || '');
         }
-      } catch (e) {
-        // Background notification polling should not interrupt the current screen.
-      } finally {
-        polling = false;
-      }
+      } catch {} finally { polling = false; }
     }
     pollServerNotifications();
     timer = setInterval(pollServerNotifications, OFFER_POLL_INTERVAL_MS);
@@ -3762,6 +3692,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       if (timer) clearInterval(timer);
     };
   }, [
+    apiBaseUrl,
+    marketplaceActorSubject,
+    clerkUserProfile?.id,
     apiClient,
     pushEnabled,
     alertPrefs,

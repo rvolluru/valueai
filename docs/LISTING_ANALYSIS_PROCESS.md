@@ -1,5 +1,35 @@
 # Jouft listing analysis: complete process
 
+Notification delivery hardening — December 4, 2026 (**implemented locally; rollout pending**).
+Migration `0021_notification_delivery` adds a durable event ledger, per-recipient/channel
+outbox, attempt history and one-time cutover timestamp. Existing notification history
+and label events seed suppression records; migration never sends or clears history.
+Shipping transitions and their history/outbox records commit together under a row
+lock. Status aliases are normalized; older carrier timestamps and unknown/pre-transit
+regressions cannot produce a new movement alert. Historical transitions can update
+shipment/history silently without replaying old email or push notifications.
+
+Worker replicas share the shipping scan lock and atomically claim deliveries. A
+claim commits before provider I/O. Confirmed provider rejections get at most three
+attempts, spaced at least five minutes apart; dispatch normally runs with the
+15-minute worker pass. Tracking/push events expire after six hours. Reminder events
+have a one-hour eligibility window; legacy unsent/overdue reminders are not caught
+up automatically. Existing successful reminders retain a future 24-hour deadline.
+Queued intermediate statuses, obsolete labels and reminders after handoff/cancellation
+are skipped. Unknown/interrupted sends stay held for operator review, with attempt
+history, rather than being automatically reclaimed. This avoids replay after an
+ambiguous SES/Expo acceptance; it does not claim end-to-end exactly-once delivery.
+
+Web/native trade and shipment snapshot polls refresh data without inventing alerts.
+The server notification stream is authoritative. Account/environment-scoped persisted
+cursors hydrate history silently and only alert for fresh unread events beyond the
+watermark. Background OS pushes come from the server, not a second local poll alert.
+The label purchaser's history entry is already read because the explicit purchase
+confirmation is visible; the counterpart receives the canonical label-ready event.
+Native source changes require a new mobile binary; server/web rollout alone cannot
+replace an already installed native client. Analysis decisions and publication gates
+are unchanged.
+
 Release status — December 4, 2026 (**web/API and worker deployed and verified in
 staging and production**). Application source `2c8c612` includes the current listing,
 profile, marketplace and trade/shipping changes described below. Migrations

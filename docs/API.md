@@ -583,3 +583,30 @@ render-validated in the same SES region; it uses the existing reminder payload.
 SES task roles now authorize the verified Jouft sender identity and the seven named
 application templates; Terraform records the same policy. Simulator tracking-email
 sends were accepted from both deployed environment task roles.
+
+
+### Durable notification delivery (implemented; rollout pending)
+
+Migration `0021_notification_delivery` adds `notification_policy`,
+`notification_events`, `notification_deliveries` and `notification_delivery_attempts`.
+Events have stable semantic IDs; delivery uniqueness is `(event_id, owner_subject,
+channel)`. Shipping status changes, notification history and queued delivery commit
+in the same transaction. Generic notification producers reuse their semantic event;
+billing notifications include their source invoice/object identifier so legitimate
+later billing cycles remain distinct. Label delivery is keyed by shipment/tracking
+identity and is not retriggered by reprinting or purchase retries.
+
+`GET /v1/admin/notification-deliveries?state=unknown` requires admin authentication.
+It returns channel/state counts and up to 100 matching delivery records with event
+ID, owner subject, attempts, last result and update time. It does not expose message
+bodies, email addresses, credentials or tokens. Attempt rows retain every claim and
+completion result. `unknown` means reconcile provider acceptance before any manual
+remediation; there is deliberately no blind replay endpoint.
+
+Delivery states are pending, sending, sent, skipped, suppressed, expired, failed or
+unknown. Atomic row claims prevent competing replicas from sending one delivery.
+Only explicit non-acceptance is retryable (three attempts, five-minute minimum delay,
+within event expiry). Stale `sending` claims become unknown after five minutes and
+are never automatically resent. SES/Expo do not supply an end-to-end idempotency
+contract; a crash after provider acceptance may leave a held unknown instead of
+risking a duplicate message. See `docs/qa/NOTIFICATION_DELIVERY_RELIABILITY.md`.

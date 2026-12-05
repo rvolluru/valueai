@@ -234,6 +234,37 @@ def _listing_size_details(db):
     db.commit()
 
 
+def _notification_delivery(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_policy (
+        policy_id INTEGER PRIMARY KEY, installed_at TEXT NOT NULL)""")
+    db.execute(f"INSERT INTO notification_policy VALUES (1,{db.param}) ON CONFLICT(policy_id) DO NOTHING", (utc_now_iso(),))
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_events (
+        event_id TEXT PRIMARY KEY,payload_json TEXT NOT NULL,occurred_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,created_at TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_deliveries (
+        event_id TEXT NOT NULL,owner_subject TEXT NOT NULL,channel TEXT NOT NULL,state TEXT NOT NULL,
+        attempts INTEGER NOT NULL,next_attempt_at TEXT NOT NULL,updated_at TEXT NOT NULL,last_result TEXT,
+        PRIMARY KEY(event_id,owner_subject,channel))""")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_notification_delivery_pending ON notification_deliveries(state,next_attempt_at)")
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_delivery_attempts (
+        event_id TEXT NOT NULL,owner_subject TEXT NOT NULL,channel TEXT NOT NULL,attempt INTEGER NOT NULL,
+        started_at TEXT NOT NULL,completed_at TEXT,state TEXT NOT NULL,result TEXT,
+        PRIMARY KEY(event_id,owner_subject,channel,attempt))""")
+    # Preserve existing history but seed deduplication without replaying it.
+    from .notification_delivery import _event, event_id
+    cursor = db._sqlite_conn.cursor() if db._sqlite_conn is not None else db._pg.cursor()
+    try:
+        for row in db.fetchall("SELECT notification_id,owner_subject,actor_subject,type,title,body,entity_id,action_tab,created_at FROM user_notifications ORDER BY created_at"):
+            notice = dict(zip(['notification_id','owner_subject','actor_subject','type','title','body','entity_id','action_tab','created_at'],row))
+            key = event_id('notification', *(notice.get(k) for k in ('owner_subject','actor_subject','type','entity_id','title','body')))
+            _event(cursor,db.param,key,{'kind':'notification','recipients':[{'owner_subject':notice['owner_subject'],'notification':notice,'channels':['push']}]},notice['created_at'],alertable=False)
+        for sid,owner,offer,url,number,created in db.fetchall("SELECT shipment_id,from_subject,offer_id,label_url,tracking_number,created_at FROM trade_shipments WHERE COALESCE(label_url,'')<>''"):
+            _event(cursor,db.param,event_id('label',sid,number),{'kind':'label','shipment_id':sid,'offer_id':offer,'label_url':url,'recipients':[{'owner_subject':owner,'channels':['email']}]},created,alertable=False)
+    finally:
+        cursor.close()
+    db.commit()
+
+
 MIGRATIONS = (
     ("0001_application_schema", _baseline),
     ("0002_analysis_listing_links", _analysis_history),
@@ -255,6 +286,7 @@ MIGRATIONS = (
     ("0018_shipping_label_history", _shipping_label_history),
     ("0019_listing_subcategories", _listing_subcategories),
     ("0020_listing_size_details", _listing_size_details),
+    ("0021_notification_delivery", _notification_delivery),
 )
 
 
