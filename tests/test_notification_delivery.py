@@ -295,3 +295,15 @@ def test_pending_reminder_cannot_send_an_obsolete_replaced_label(flow,monkeypatc
     delivery.drain(db,settings,only_event=key)
     assert calls==[]
     assert db.fetchone('SELECT last_result FROM notification_deliveries WHERE event_id=?',(key,))[0]=='skipped_superseded'
+
+
+def test_fresh_late_carrier_event_uses_ingest_time_for_the_foreground_cursor(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    _,db,settings,_,_=flow;row=shipment(flow)
+    now=datetime.now(timezone.utc)
+    db.execute('UPDATE notification_policy SET installed_at=?',((now-timedelta(hours=1)).isoformat(),));db.commit()
+    key=delivery.transition(db,row['shipment_id'],snapshot('delivered',(now-timedelta(minutes=2)).isoformat()))
+    notices=[n for n in db.list_user_notifications('sender') if n['type']=='shipping-tracking']
+    assert delivery.parse(notices[0]['created_at']) >= now
+    delivery.drain(db,settings,only_event=key)
+    assert len(calls)==4

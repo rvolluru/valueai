@@ -22,7 +22,8 @@ history, rather than being automatically reclaimed. This avoids replay after an
 ambiguous SES/Expo acceptance; it does not claim end-to-end exactly-once delivery.
 
 Web/native trade and shipment snapshot polls refresh data without inventing alerts.
-The server notification stream is authoritative. Account/environment-scoped persisted
+The server notification stream is authoritative. Fresh records use ingestion time;
+quiet historical records retain their event time. Account/environment-scoped persisted
 cursors hydrate history silently and only alert for fresh unread events beyond the
 watermark. Background OS pushes come from the server, not a second local poll alert.
 The label purchaser's history entry is already read because the explicit purchase

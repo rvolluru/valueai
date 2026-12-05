@@ -74,6 +74,9 @@ def transaction(db):
 def _event(cursor, p, key, payload, occurred, alertable=True, ttl=MAX_EVENT_AGE):
     now = utc_now_iso()
     expires = ((parse(occurred) or parse(now)) + ttl).isoformat()
+    cursor.execute('SELECT installed_at FROM notification_policy WHERE policy_id=1')
+    cutoff = parse(cursor.fetchone()[0])
+    eligible = bool(alertable and parse(occurred) and cutoff <= parse(occurred) <= parse(now) + timedelta(minutes=5) and parse(expires) >= parse(now))
     cursor.execute(f'''INSERT INTO notification_events (event_id,payload_json,occurred_at,expires_at,created_at)
         VALUES ({p},{p},{p},{p},{p}) ON CONFLICT(event_id) DO NOTHING''',
         (key, json.dumps(payload), occurred, expires, now))
@@ -90,12 +93,12 @@ def _event(cursor, p, key, payload, occurred, alertable=True, ttl=MAX_EVENT_AGE)
                 (notification_id,owner_subject,actor_subject,type,title,body,entity_id,action_tab,created_at,read_at)
                 VALUES ({','.join([p]*10)}) ON CONFLICT(notification_id) DO NOTHING''',
                 (notification_id, owner, notice.get('actor_subject'), notice['type'], notice['title'],
-                 notice['body'], notice.get('entity_id'), notice.get('action_tab'), occurred, notice.get('read_at')))
+                 notice['body'], notice.get('entity_id'), notice.get('action_tab'), now if eligible else occurred, notice.get('read_at')))
         for channel in recipient.get('channels', []):
             cursor.execute(f'''INSERT INTO notification_deliveries
                 (event_id,owner_subject,channel,state,attempts,next_attempt_at,updated_at)
                 VALUES ({p},{p},{p},{p},0,{p},{p}) ON CONFLICT(event_id,owner_subject,channel) DO NOTHING''',
-                (key, owner, channel, 'pending' if alertable else 'suppressed', now, now))
+                (key, owner, channel, 'pending' if eligible else 'suppressed', now, now))
     # Save derived notification IDs, so retries always use the same push ID.
     cursor.execute(f'UPDATE notification_events SET payload_json={p} WHERE event_id={p}', (json.dumps(payload), key))
     return True
