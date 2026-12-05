@@ -143,5 +143,28 @@
       ],
       "unauthenticated_audit_endpoint": 401
     }
+  },
+  "final_verification_date": "2026-12-05",
+  "guide_rollouts": {
+    "staging": {
+      "environment": "staging",
+      "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261204-notification-complete-guide",
+      "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:31",
+      "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:32",
+      "health": 200,
+      "auth": 401,
+      "guide_sha256": "b7b19124ea0ab0b26991c228533d06089b0c821189a24d471796d9cb6aaded10",
+      "workers_unchanged": true
+    },
+    "prod": {
+      "environment": "prod",
+      "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:release-20261204-notification-complete-guide",
+      "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:211",
+      "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:212",
+      "health": 200,
+      "auth": 401,
+      "guide_sha256": "b7b19124ea0ab0b26991c228533d06089b0c821189a24d471796d9cb6aaded10",
+      "workers_unchanged": true
+    }
   }
 }

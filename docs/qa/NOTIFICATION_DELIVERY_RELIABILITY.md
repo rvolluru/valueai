@@ -55,6 +55,6 @@ worker 79, with migration versions 0021/0022 present and the 900-second interval
 retained. Both startup/restart audits found zero pre-cutover deliveries eligible/sent
 and zero duplicate accepted delivery keys. SES SDK total attempts=1 was checked
 inside both environments, and simulator sends were accepted. Health/authentication
-and exact served web asset checks passed. The standalone guide is being published
-as a documentation-only image layer; final revisions are recorded in the release
+and exact served web asset checks passed. The standalone guide was published on December 5 as a documentation-only image
+layer (staging API 32, production API 212); final revisions are recorded in the release
 record `docs/releases/NOTIFICATION_DELIVERY_2026-12-04.md`.

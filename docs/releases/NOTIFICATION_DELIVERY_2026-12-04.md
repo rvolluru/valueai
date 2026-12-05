@@ -42,8 +42,10 @@ sends were accepted using each environment's task role. Health returned 200,
 unauthenticated audit reads returned 401, and JavaScript/CSS match the release
 images byte for byte. The local API also returned 200 after additive migration.
 
-The guide is being republished as a documentation-only API image layer; worker
-images are retained. No user notification history was deleted or marked read by
+The documentation-only guide rollout completed on December 5, 2026. Final task
+revisions are staging API 32 / worker 22 and production API 212 / worker 79. All four
+services are stable, final health/authentication/asset checks passed, and guide hashes
+match the generated reader edition. Worker images are retained. No user notification history was deleted or marked read by
 backfill. There is no automatic re-drive of an unknown provider outcome.
 
 ## Mobile delivery
@@ -60,3 +62,6 @@ Existing installations must update: building/submitting does not replace install
 These are the existing Expo APK and TestFlight channels. No Google Play or public
 App Store release was requested or performed. EAS submission completion verifies
 upload acceptance; individual Apple processing/tester availability is not claimed.
+
+Deployment evidence: `docs/qa/evidence/shipping/notification-replay-verification-2026-12-04.json`.
+Binary verification: `docs/qa/evidence/shipping/notification-mobile-release-2026-12-04.json`.
