@@ -1,4 +1,5 @@
 """Daily match observations and SES digest delivery; no AI calls or listing writes."""
+from .notification_delivery import ses_client
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from html import escape
@@ -166,7 +167,7 @@ def send_ses(settings, message):
     except ClientError as exc:
         if exc.response['Error']['Code'] != 'NotFoundException':
             raise
-    response = session.client('ses', endpoint_url=settings.ses_endpoint_url or None).send_raw_email(
+    response = ses_client(session, settings.ses_endpoint_url or None).send_raw_email(
         Source=message['From'], Destinations=[message['To']], RawMessage={'Data': message.as_bytes()})
     return 'sent' if response.get('MessageId') else 'unknown'
 

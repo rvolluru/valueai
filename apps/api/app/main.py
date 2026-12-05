@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .notification_delivery import ses_client
+
 from .usernames import UsernameError
 
 import json
@@ -2728,7 +2730,7 @@ def _check_email_health(settings: Settings) -> DependencyHealthCheck:
                 aws_session_token=(settings.ses_session_token or None),
                 region_name=region,
             )
-            client = session.client("ses", endpoint_url=(settings.ses_endpoint_url or None))
+            client = ses_client(session, settings.ses_endpoint_url or None)
             quota = client.get_send_quota()
             max_24h = quota.get("Max24HourSend")
             sent_24h = quota.get("SentLast24Hours")
@@ -3735,7 +3737,7 @@ def _send_subscription_billing_email_if_configured(
                 aws_session_token=(settings.ses_session_token or None),
                 region_name=region,
             )
-            client = session.client("ses", endpoint_url=(settings.ses_endpoint_url or None))
+            client = ses_client(session, settings.ses_endpoint_url or None)
             client.send_email(
                 Source=from_email,
                 Destination={"ToAddresses": [recipient_email]},
@@ -6521,7 +6523,7 @@ def _send_support_email(
                 aws_session_token=(settings.ses_session_token or None),
                 region_name=str(settings.ses_region or settings.aws_region or "us-east-1"),
             )
-            session.client("ses", endpoint_url=(settings.ses_endpoint_url or None)).send_email(
+            ses_client(session, settings.ses_endpoint_url or None).send_email(
                 Source=from_email,
                 Destination={"ToAddresses": [recipient]},
                 Message={
@@ -7643,7 +7645,7 @@ def _send_listing_published_email_if_configured(
                 aws_session_token=(settings.ses_session_token or None),
                 region_name=region,
             )
-            client = session.client("ses", endpoint_url=(settings.ses_endpoint_url or None))
+            client = ses_client(session, settings.ses_endpoint_url or None)
             client.send_email(
                 Source=from_email,
                 Destination={"ToAddresses": [recipient_email]},
@@ -7772,7 +7774,7 @@ def _send_tracking_update_email_if_configured(
                 aws_session_token=(settings.ses_session_token or None),
                 region_name=region,
             )
-            client = session.client("ses", endpoint_url=(settings.ses_endpoint_url or None))
+            client = ses_client(session, settings.ses_endpoint_url or None)
             if template_name:
                 client.send_templated_email(
                     Source=from_email,
@@ -8031,7 +8033,7 @@ def _send_label_email_if_configured(
                 aws_session_token=(settings.ses_session_token or None),
                 region_name=region,
             )
-            client = session.client("ses", endpoint_url=(settings.ses_endpoint_url or None))
+            client = ses_client(session, settings.ses_endpoint_url or None)
             if template_name:
                 template_data = {
                     "customer_name": str(customer_name or "there"),
@@ -8145,7 +8147,7 @@ def _send_shipping_reminder_email_if_configured(
                 aws_session_token=(settings.ses_session_token or None),
                 region_name=region,
             )
-            client = session.client("ses", endpoint_url=(settings.ses_endpoint_url or None))
+            client = ses_client(session, settings.ses_endpoint_url or None)
             if template_name:
                 template_data = {
                     "customer_name": str(customer_name or "there"),

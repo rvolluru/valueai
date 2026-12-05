@@ -25,6 +25,8 @@ attributed from that query. The defects above were confirmed directly in code.
 - No automatic recovery of possibly accepted sends. Unknowns are visible in the
   admin delivery view and the append-only per-attempt ledger.
 - Confirmed rejection retries are bounded; expired and superseded work is not sent.
+- SES SDK automatic retries are disabled for sends; transport retries cannot bypass
+  the ledger (this also protects the existing daily digest claim).
 - Legacy unsent/overdue reminders are suppressed. Known future reminder deadlines
   survive. New reminders are due after 24 hours with a one-hour delivery window.
 - Snapshot polling only refreshes UI data. Persisted account/environment cursors

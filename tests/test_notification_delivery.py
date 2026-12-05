@@ -276,3 +276,13 @@ def test_new_replacement_label_uses_purchase_time_not_the_legacy_leg_creation(fl
     db.execute('UPDATE trade_shipments SET tracking_number=? WHERE shipment_id=?',('REPLACEMENT',row['shipment_id']));db.commit()
     key=delivery.queue_label(db,db.get_trade_shipment_by_id(row['shipment_id']))
     assert db.fetchone('SELECT expires_at FROM notification_events WHERE event_id=?',(key,))[0] > datetime.now(timezone.utc).isoformat()
+
+
+def test_ses_sdk_cannot_retry_non_idempotent_sends_outside_the_ledger():
+    captured={}
+    class Session:
+        def client(self,service,**kwargs):captured.update(service=service,**kwargs);return object()
+    delivery.ses_client(Session())
+    assert captured['service']=='ses'
+    assert captured['config'].retries['total_max_attempts']==1
+    assert captured['config'].connect_timeout==5 and captured['config'].read_timeout==20

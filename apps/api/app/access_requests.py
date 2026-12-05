@@ -1,4 +1,5 @@
 """Public signup-interest collection; does not create an account or send email."""
+from .notification_delivery import ses_client
 import csv
 import io
 import smtplib
@@ -195,7 +196,7 @@ def notify_admin(settings, data, submitted_at):
             try:
                 import boto3
                 session = boto3.session.Session(region_name=settings.ses_region or settings.aws_region or 'us-east-1', aws_access_key_id=settings.ses_access_key_id or None, aws_secret_access_key=settings.ses_secret_access_key or None, aws_session_token=settings.ses_session_token or None)
-                session.client('ses', endpoint_url=settings.ses_endpoint_url or None).send_raw_email(Source=sender, Destinations=['admin@jouft.com'], RawMessage={'Data': message.as_bytes()})
+                ses_client(session, settings.ses_endpoint_url or None).send_raw_email(Source=sender, Destinations=['admin@jouft.com'], RawMessage={'Data': message.as_bytes()})
             except Exception:
                 if provider != 'auto' or not settings.smtp_host: raise
                 smtp_send()

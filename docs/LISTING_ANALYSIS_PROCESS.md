@@ -16,7 +16,8 @@ attempts, spaced at least five minutes apart; dispatch normally runs with the
 have a one-hour eligibility window; legacy unsent/overdue reminders are not caught
 up automatically. Existing successful reminders retain a future 24-hour deadline.
 Queued intermediate statuses, obsolete labels and reminders after handoff/cancellation
-are skipped. Unknown/interrupted sends stay held for operator review, with attempt
+are skipped. SES SDK automatic send retries are disabled. Unknown/interrupted sends stay held
+for operator review, with attempt
 history, rather than being automatically reclaimed. This avoids replay after an
 ambiguous SES/Expo acceptance; it does not claim end-to-end exactly-once delivery.
 

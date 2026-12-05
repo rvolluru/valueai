@@ -17,6 +17,13 @@ MAX_ATTEMPTS = 3
 MAX_EVENT_AGE = timedelta(hours=6)
 
 
+def ses_client(session, endpoint_url=None):
+    # Non-idempotent SES sends must never be retried by the SDK below the ledger.
+    from botocore.config import Config
+    return session.client('ses', endpoint_url=endpoint_url,
+        config=Config(retries={'total_max_attempts': 1}, connect_timeout=5, read_timeout=20))
+
+
 def email_failure(exc):
     code = getattr(exc, 'response', {}).get('Error', {}).get('Code')
     rejected = {'AccessDenied','AccessDeniedException','MessageRejected','MailFromDomainNotVerified',
