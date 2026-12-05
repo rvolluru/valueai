@@ -265,6 +265,21 @@ def _notification_delivery(db):
     db.commit()
 
 
+def _notification_semantic_identity(db):
+    # Display wording is not a domain-event identity. Seed the corrected keys
+    # without replaying or modifying historical notifications/delivery outcomes.
+    from .notification_delivery import _event, event_id
+    cursor = db._sqlite_conn.cursor() if db._sqlite_conn is not None else db._pg.cursor()
+    try:
+        for row in db.fetchall("SELECT notification_id,owner_subject,actor_subject,type,title,body,entity_id,action_tab,created_at FROM user_notifications ORDER BY created_at"):
+            notice=dict(zip(['notification_id','owner_subject','actor_subject','type','title','body','entity_id','action_tab','created_at'],row))
+            key=event_id('notification', *(notice.get(k) for k in ('owner_subject','actor_subject','type','entity_id')))
+            _event(cursor,db.param,key,{'kind':'notification','recipients':[{'owner_subject':notice['owner_subject'],'notification':notice,'channels':['push']}]},notice['created_at'],alertable=False)
+    finally:
+        cursor.close()
+    db.commit()
+
+
 MIGRATIONS = (
     ("0001_application_schema", _baseline),
     ("0002_analysis_listing_links", _analysis_history),
@@ -287,6 +302,7 @@ MIGRATIONS = (
     ("0019_listing_subcategories", _listing_subcategories),
     ("0020_listing_size_details", _listing_size_details),
     ("0021_notification_delivery", _notification_delivery),
+    ("0022_notification_semantic_identity", _notification_semantic_identity),
 )
 
 

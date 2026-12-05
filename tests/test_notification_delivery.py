@@ -75,6 +75,7 @@ def reminder_ready(flow):
     now = datetime.now(timezone.utc)
     db.execute('UPDATE notification_policy SET installed_at=?', ((now-timedelta(days=3)).isoformat(),))
     db.execute('UPDATE trade_shipments SET created_at=? WHERE shipment_id=?', ((now-timedelta(hours=24, minutes=10)).isoformat(), row['shipment_id']))
+    db.execute("UPDATE shipping_label_purchases SET result_json='{}',created_at=?",((now-timedelta(hours=24,minutes=10)).isoformat(),))
     db.commit()
     return row, delivery.queue_reminder(db, row['shipment_id'], 24)
 
@@ -213,3 +214,65 @@ def test_expired_pending_deliveries_do_not_return_after_a_restart(flow,monkeypat
     delivery.drain(db,settings,only_event=key)
     assert calls==[]
     assert db.fetchone("SELECT COUNT(*) FROM notification_deliveries WHERE event_id=? AND state='expired'",(key,))[0]==4
+
+
+def test_display_copy_changes_cannot_turn_a_historical_event_into_a_new_alert(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    main,db,settings,_,_=flow
+    for title,body in [('Trade accepted','Old wording.'),('Trade confirmed','Updated copy after deployment.')]:
+        main._create_user_notification_and_push(db=db,settings=settings,notification_id=title,
+            owner_subject='sender',actor_subject='recipient',type='trade-accepted',title=title,body=body,entity_id='trade')
+    assert len(calls)==1
+    assert len(db.list_user_notifications('sender'))==1
+
+
+def test_expiry_is_rechecked_between_provider_calls(flow,monkeypatch):
+    from datetime import datetime as RealDateTime
+    main,db,settings,_,_=flow;row=shipment(flow)
+    key=delivery.transition(db,row['shipment_id'],snapshot('delivered'))
+    class Clock(RealDateTime):
+        current=RealDateTime.now(timezone.utc)
+        @classmethod
+        def now(cls,tz=None):return cls.current
+    monkeypatch.setattr(delivery,'datetime',Clock)
+    calls=[]
+    def send(**kw):
+        calls.append(kw)
+        Clock.current+=timedelta(hours=7)
+        return 'sent_test'
+    monkeypatch.setattr(main,'_send_expo_push_notification',send)
+    monkeypatch.setattr(main,'_send_tracking_update_email_if_configured',send)
+    delivery.drain(db,settings,only_event=key)
+    assert len(calls)==1
+
+
+def test_distinct_source_events_remain_distinct_across_recurring_billing_cycles(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    main,db,settings,_,_=flow
+    for source in ['invoice-1','invoice-2','invoice-1']:
+        main._create_user_notification_and_push(db=db,settings=settings,notification_id=source,
+            owner_subject='sender',actor_subject=None,type='subscription-renewal',title='Renewal upcoming',
+            body='Your subscription will renew soon.',entity_id='subscription',event_key=source)
+    assert len(calls)==2
+    assert len(db.list_user_notifications('sender'))==2
+
+
+def test_manual_handoff_does_not_poison_the_carrier_timestamp(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    _,db,settings,_,_=flow;row=shipment(flow)
+    key=delivery.transition(db,row['shipment_id'],snapshot('transit'),manual=True)
+    delivery.drain(db,settings,only_event=key)
+    assert db.get_trade_shipment_by_id(row['shipment_id'])['tracking_status_updated_at'] is None
+    # A legitimate carrier scan just before the manual action still advances it.
+    delivered=delivery.transition(db,row['shipment_id'],snapshot('delivered',(datetime.now(timezone.utc)-timedelta(seconds=30)).isoformat()))
+    assert delivered is not None
+    assert db.get_trade_shipment_by_id(row['shipment_id'])['status']=='delivered'
+
+
+def test_new_replacement_label_uses_purchase_time_not_the_legacy_leg_creation(flow,monkeypatch):
+    calls=capture(flow,monkeypatch)
+    _,db,settings,_,_=flow;row=shipment(flow)
+    db.execute('UPDATE trade_shipments SET created_at=? WHERE shipment_id=?',((datetime.now(timezone.utc)-timedelta(days=40)).isoformat(),row['shipment_id']))
+    db.execute('UPDATE trade_shipments SET tracking_number=? WHERE shipment_id=?',('REPLACEMENT',row['shipment_id']));db.commit()
+    key=delivery.queue_label(db,db.get_trade_shipment_by_id(row['shipment_id']))
+    assert db.fetchone('SELECT expires_at FROM notification_events WHERE event_id=?',(key,))[0] > datetime.now(timezone.utc).isoformat()

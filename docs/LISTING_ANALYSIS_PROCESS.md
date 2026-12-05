@@ -1,7 +1,7 @@
 # Jouft listing analysis: complete process
 
 Notification delivery hardening — December 4, 2026 (**implemented locally; rollout pending**).
-Migration `0021_notification_delivery` adds a durable event ledger, per-recipient/channel
+Migrations `0021_notification_delivery` and `0022_notification_semantic_identity` add a durable event ledger, per-recipient/channel
 outbox, attempt history and one-time cutover timestamp. Existing notification history
 and label events seed suppression records; migration never sends or clears history.
 Shipping transitions and their history/outbox records commit together under a row

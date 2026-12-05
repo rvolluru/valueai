@@ -3984,7 +3984,7 @@ async def stripe_webhook(
             )
             notification = _create_user_notification_and_push(
                 db=db, settings=settings, notification_id=str(uuid.uuid4()), owner_subject=owner_subject,
-                actor_subject=None, type="subscription-renewal", title="Subscription renewal upcoming",
+                actor_subject=None, type="subscription-renewal", title="Subscription renewal upcoming", event_key=event_id,
                 body="Your subscription will renew soon. Review or cancel it in Profile.",
                 entity_id=str(existing.get("stripe_subscription_id") or ""), action_tab="profile",
             )
@@ -7034,6 +7034,7 @@ def _action_offer_impl(offer_id, payload, principal, db, settings):
             notification_id=str(uuid.uuid4()),
             owner_subject=str(offer.get("from_subject") or ""),
             actor_subject=principal.subject,
+            event_key="proposal:" + offer_id + ":" + ",".join(sorted(proposed_ids)),
             type="trade-proposal-received",
             title="Trade proposal received",
             body=f"{actor_name} selected an item for your trade request for {target_title}.",
@@ -9008,7 +9009,7 @@ def mark_shipping_shipped(
     from .notification_delivery import transition, drain
     key = transition(db, shipment_id, dict(status='shipped', tracking_status='transit',
         tracking_status_details='Marked shipped by sender', tracking_status_updated_at=utc_now_iso(),
-        tracking_history=shipment.get('tracking_history') or []))
+        tracking_history=shipment.get('tracking_history') or []), manual=True)
     if key:
         drain(db, settings, only_event=key)
     updated = db.get_trade_shipment_by_id(shipment_id)

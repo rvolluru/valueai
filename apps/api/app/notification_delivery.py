@@ -96,7 +96,7 @@ def _event(cursor, p, key, payload, occurred, alertable=True, ttl=MAX_EVENT_AGE)
 
 def record_notification(db, notification, source_key=None):
     key = event_id('notification', *(notification.get(k) for k in
-        ('owner_subject', 'actor_subject', 'type', 'entity_id', 'title', 'body')))
+        ('owner_subject', 'actor_subject', 'type', 'entity_id')))
     notification = {**notification, 'created_at': utc_now_iso()}
     if source_key:
         key = event_id('source', notification['owner_subject'], notification['type'], source_key)
@@ -109,7 +109,19 @@ def record_notification(db, notification, source_key=None):
     return key, saved
 
 
-def transition(db, shipment_id, snapshot, notify=True):
+def _label_time(c, p, offer, owner, fallback):
+    c.execute(f"SELECT result_json,created_at FROM shipping_label_purchases WHERE offer_id={p} AND owner_subject={p} AND status='purchased'", (offer,owner))
+    purchase=c.fetchone()
+    if purchase:
+        try:
+            saved=json.loads(purchase[0] or '{}')
+        except (ValueError,TypeError):
+            saved={}
+        return parse(saved.get('purchased_at')) or parse(purchase[1]) or parse(fallback)
+    return parse(fallback)
+
+
+def transition(db, shipment_id, snapshot, notify=True, manual=False):
     """Persist the transition and its notifications in one row-locked transaction."""
     key = None
     now = datetime.now(timezone.utc)
@@ -124,7 +136,7 @@ def transition(db, shipment_id, snapshot, notify=True):
         old_state, next_state = canonical(raw or old), canonical(snapshot['tracking_status'] or snapshot['status'])
         occurrence = parse(snapshot.get('tracking_status_updated_at'))
         previous = parse(previous_date)
-        if old in ('delivered', 'cancelled') or (previous and occurrence and occurrence < previous):
+        if old in ('delivered', 'cancelled') or (not manual and previous and occurrence and occurrence < previous):
             return None
         # UNKNOWN/pre-transit may not move an already travelling parcel backwards.
         if next_state == 'label_created' and old_state in ('shipped', 'out_for_delivery', 'returned', 'exception'):
@@ -132,7 +144,8 @@ def transition(db, shipment_id, snapshot, notify=True):
         c.execute(f'SELECT installed_at FROM notification_policy WHERE policy_id=1')
         cutoff = parse(c.fetchone()[0])
         fresh = bool(occurrence and cutoff <= occurrence <= now + timedelta(minutes=5) and now - occurrence <= MAX_EVENT_AGE)
-        if not occurrence and parse(created) and parse(created) >= cutoff:
+        label_time = _label_time(c,p,offer,sender,created)
+        if not occurrence and label_time and label_time >= cutoff:
             fresh = True
         event_time = occurrence or (now if fresh else cutoff - timedelta(seconds=1))
         if not shipped_at and next_state in ('shipped', 'out_for_delivery', 'delivered'):
@@ -140,7 +153,7 @@ def transition(db, shipment_id, snapshot, notify=True):
         c.execute(f'''UPDATE trade_shipments SET status={p},tracking_status={p},tracking_status_details={p},
             tracking_status_updated_at={p},tracking_eta={p},tracking_history_json={p},shipped_at={p},updated_at={p}
             WHERE shipment_id={p}''', (snapshot['status'], snapshot.get('tracking_status'), snapshot.get('tracking_status_details'),
-            snapshot.get('tracking_status_updated_at'), snapshot.get('tracking_eta'), json.dumps(snapshot.get('tracking_history') or []),
+            previous_date if manual else snapshot.get('tracking_status_updated_at'), snapshot.get('tracking_eta'), json.dumps(snapshot.get('tracking_history') or []),
             shipped_at, utc_now_iso(), shipment_id))
         if notify and old_state != next_state:
             key = event_id('tracking', shipment_id, next_state, event_time.isoformat())
@@ -178,14 +191,18 @@ def queue_reminder(db, shipment_id, interval_hours):
         cutoff = parse(c.fetchone()[0])
         # Legacy labels with no successful reminder baseline never auto-catch-up.
         # A known future deadline from an existing successful send is retained.
-        if not parse(created) or (parse(created) < cutoff and not parse(last)):
+        label_time = _label_time(c,p,offer,owner,created)
+        last_time = parse(last)
+        if label_time and last_time and last_time < label_time:
+            last_time = None
+        if not label_time or (label_time < cutoff and not last_time):
             return None
-        due = (parse(last) or parse(created)) + timedelta(hours=max(1, interval_hours))
+        due = (last_time or label_time) + timedelta(hours=max(1, interval_hours))
         if due < cutoff:
             return None
         if not (due <= now <= due + timedelta(hours=1)):
             return None
-        key = event_id('reminder', shipment_id, (parse(last) or parse(created)).isoformat())
+        key = event_id('reminder', shipment_id, (last_time or label_time).isoformat())
         _event(c, p, key, {'kind': 'reminder', 'shipment_id': shipment_id, 'offer_id': offer,
             'label_url': url, 'tracking_number': number, 'carrier': carrier, 'service_level': service,
             'reminder_count': int(count or 0) + 1,
@@ -207,7 +224,7 @@ def queue_label(db, shipment):
     with transaction(db) as (c, p):
         _event(c, p, key, {'kind': 'label', 'shipment_id': shipment['shipment_id'],
             **{k: shipment.get(k) for k in ['offer_id', 'label_url', 'tracking_number', 'carrier', 'service_level']},
-            'recipients': recipients}, shipment.get('created_at') or utc_now_iso())
+            'recipients': recipients}, (_label_time(c,p,shipment['offer_id'],owner,shipment.get('created_at')) or datetime.now(timezone.utc)).isoformat())
     return key
 
 
@@ -222,6 +239,7 @@ def drain(db, settings, only_event=None, limit=100):
             WHERE state='pending' AND event_id IN (SELECT event_id FROM notification_events WHERE expires_at<{p})''', (now.isoformat(),))
     attempts = []
     for _ in range(limit):
+        now = datetime.now(timezone.utc)
         with transaction(db) as (c, p):
             c.execute(f'''SELECT d.event_id,d.owner_subject,d.channel,e.payload_json FROM notification_deliveries d
                 JOIN notification_events e ON e.event_id=d.event_id
@@ -270,7 +288,7 @@ def drain(db, settings, only_event=None, limit=100):
         with transaction(db) as (c, p):
             c.execute(f'''UPDATE notification_deliveries SET state={p},last_result={p},next_attempt_at={p},updated_at={p}
                 WHERE event_id={p} AND owner_subject={p} AND channel={p}''',
-                (state, result, (now+timedelta(minutes=5)).isoformat(), utc_now_iso(), key, owner, channel))
+                (state, result, (datetime.now(timezone.utc)+timedelta(minutes=5)).isoformat(), utc_now_iso(), key, owner, channel))
             c.execute(f'UPDATE notification_delivery_attempts SET state={p},result={p},completed_at={p} WHERE event_id={p} AND owner_subject={p} AND channel={p} AND attempt={p}',('rejected' if state == 'pending' else state,result,utc_now_iso(),key,owner,channel,attempt))
             if payload['kind'] == 'reminder' and state == 'sent':
                 c.execute(f'''UPDATE trade_shipments SET last_ship_reminder_at={p},ship_reminder_count=COALESCE(ship_reminder_count,0)+1

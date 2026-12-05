@@ -587,7 +587,7 @@ sends were accepted from both deployed environment task roles.
 
 ### Durable notification delivery (implemented; rollout pending)
 
-Migration `0021_notification_delivery` adds `notification_policy`,
+Migrations `0021_notification_delivery` and `0022_notification_semantic_identity` add `notification_policy`,
 `notification_events`, `notification_deliveries` and `notification_delivery_attempts`.
 Events have stable semantic IDs; delivery uniqueness is `(event_id, owner_subject,
 channel)`. Shipping status changes, notification history and queued delivery commit
