@@ -6,6 +6,7 @@ from urllib.parse import urlparse, quote, urlsplit, urlunsplit
 
 import boto3
 from .notification_delivery import email_failure, ses_client
+from .notification_policy import email_recipient, email_subject
 
 
 def category(payload):
@@ -79,13 +80,14 @@ def render(customer_name, status_category, items, url):
 
 
 def send_group(*, settings, to_email, customer_name, status_category, items):
-    recipient = str(to_email or '').strip()
+    recipient = email_recipient(settings, to_email)
     if not recipient:
         return 'skipped_no_recipient'
     sender = settings.notification_from_email or settings.ses_from_email or settings.smtp_from_email
     if not sender:
         return 'skipped_not_configured'
     subject, text, html = render(customer_name, status_category, items, trade_url(settings))
+    subject = email_subject(settings, subject)
     provider = str(settings.email_provider or 'auto').lower()
     if provider != 'smtp':
         try:

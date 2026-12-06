@@ -1,5 +1,19 @@
 # Jouft listing analysis: complete process
 
+Staging notification isolation — December 6, 2026 (**implemented locally; deployment pending**).
+Application SES/SMTP email delivery, including listing-publication, shipping, billing,
+support, match-feed and access-request notifications, redirects staging recipients
+to `STAGING_NOTIFICATION_EMAIL` (default: the SES success simulator). Empty or invalid
+configuration suppresses staging delivery rather than falling through to the user.
+Staging push delivery is blocked unless the owner is explicitly listed in
+`STAGING_PUSH_ALLOWED_SUBJECTS`; allowed pushes carry a `[STAGING]` title. Live push
+health probes are disabled in staging. Grouped
+shipping and raw digest/admin email subjects are also marked `[STAGING]`. Production
+and local delivery retain their existing recipients. Tracking still polls every
+900 seconds in staging and production; copied staging data no longer creates a
+second customer delivery. Event history and delivery claims are retained.
+Analysis decisions, generated listing content and publication eligibility are unchanged.
+
 Shipping email grouping — December 5, 2026 (**deployed and verified in staging and production**).
 Migration `0023_notification_email_batches` adds durable email group membership.
 Shipping emails collect for five minutes and dispatch on the next 15-minute worker

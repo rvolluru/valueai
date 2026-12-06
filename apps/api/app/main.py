@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .notification_delivery import ses_client
+from .notification_policy import email_recipient, push_allowed, is_staging
 from .notification_email import send_group as _send_shipping_email_group
 
 from .usernames import UsernameError
@@ -2757,6 +2758,8 @@ def _check_email_health(settings: Settings) -> DependencyHealthCheck:
 
 
 def _check_push_notification_health(settings: Settings) -> DependencyHealthCheck:
+    if is_staging(settings):
+        return _dependency_health_check("push_notifications", "not_configured", message="Live push health probes are disabled in staging")
     if not settings.expo_push_enabled:
         return _dependency_health_check("push_notifications", "not_configured", message="Expo push disabled")
     api_url = str(settings.expo_push_api_url or "").strip()
@@ -3214,6 +3217,8 @@ def _send_expo_push_notification(*, db: Database, settings: Settings, notificati
     if not settings.expo_push_enabled:
         return "skipped_push"
     owner_subject = str(notification.get("owner_subject") or "").strip()
+    if not push_allowed(settings, owner_subject):
+        return "skipped_staging_push"
     if not owner_subject:
         return "skipped_push"
     category = _notification_category(str(notification.get("type") or ""))
@@ -3225,7 +3230,7 @@ def _send_expo_push_notification(*, db: Database, settings: Settings, notificati
     messages = [
         {
             "to": token,
-            "title": str(notification.get("title") or "Jouft notification"),
+            "title": ("[STAGING] " if is_staging(settings) else "") + str(notification.get("title") or "Jouft notification"),
             "body": str(notification.get("body") or ""),
             "sound": "default",
             "data": {
@@ -3653,7 +3658,7 @@ def _send_subscription_billing_email_if_configured(
     invoice_url: str | None = None,
 ) -> str:
     profile = db.get_user_profile_quiz(owner_subject) or {}
-    recipient = str(profile.get("email") or profile.get("shipping_email") or "").strip()
+    recipient = email_recipient(settings, profile.get("email") or profile.get("shipping_email"))
     if not recipient:
         return "skipped_no_recipient"
     customer_name = str(profile.get("first_name") or "there").strip() or "there"
@@ -6491,6 +6496,7 @@ def _send_support_email(
     thread_id: str,
     listing_id: str,
 ) -> str:
+    recipient = email_recipient(settings, recipient)
     from_email = str(settings.notification_from_email or settings.ses_from_email or settings.smtp_from_email or "").strip()
     if not recipient or not from_email:
         return "skipped_not_configured"
@@ -7542,7 +7548,7 @@ def _send_listing_published_email_if_configured(
     notification_from_email = str(settings.notification_from_email or "").strip()
     profile_db = Database(settings.database_url)
     profile = profile_db.get_user_profile_quiz(owner_subject) or {}
-    recipient = str(profile.get("email") or profile.get("shipping_email") or "").strip()
+    recipient = email_recipient(settings, profile.get("email") or profile.get("shipping_email"))
     if not recipient:
         return "skipped_no_recipient"
 
@@ -7741,7 +7747,7 @@ def _send_tracking_update_email_if_configured(
     status_details: str | None = None,
     tracking_eta: str | None = None,
 ) -> str:
-    recipient = str(to_email or "").strip()
+    recipient = email_recipient(settings, to_email)
     if not recipient:
         return "skipped_no_recipient"
 
@@ -8096,7 +8102,7 @@ def _send_label_email_if_configured(
         except Exception:
             return "unknown_smtp"
 
-    recipient = str(to_email or "").strip()
+    recipient = email_recipient(settings, to_email)
     if not recipient:
         return "skipped_no_recipient"
     provider = str(settings.email_provider or "auto").strip().lower()
@@ -8221,7 +8227,7 @@ def _send_shipping_reminder_email_if_configured(
         except Exception:
             return "unknown_smtp"
 
-    recipient = str(to_email or "").strip()
+    recipient = email_recipient(settings, to_email)
     if not recipient:
         return "skipped_no_recipient"
     provider = str(settings.email_provider or "auto").strip().lower()

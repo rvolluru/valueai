@@ -201,6 +201,8 @@ class Settings(BaseSettings):
     shippo_default_contact_email: str | None = None
     shippo_default_contact_phone: str | None = None
     email_provider: str = "auto"  # auto|ses|smtp
+    staging_notification_email: str = "success@simulator.amazonses.com"
+    staging_push_allowed_subjects: str = ""
     daily_match_feed_enabled: bool = False
     daily_match_feed_utc_hour: int = Field(default=14, ge=0, le=23)
     public_app_url: str = "http://localhost:5173"

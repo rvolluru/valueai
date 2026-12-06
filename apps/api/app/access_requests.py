@@ -1,5 +1,6 @@
 """Public signup-interest collection; does not create an account or send email."""
 from .notification_delivery import ses_client
+from .notification_policy import email_recipient, email_subject
 import csv
 import io
 import smtplib
@@ -172,10 +173,13 @@ def notify_admin(settings, data, submitted_at):
     if not sender:
         log_json('access_request_admin_email', status='skipped_not_configured')
         return 'skipped_not_configured'
+    recipient = email_recipient(settings, 'admin@jouft.com')
+    if not recipient:
+        return 'skipped_no_recipient'
     message = EmailMessage()
     message['From'] = sender
-    message['To'] = 'admin@jouft.com'
-    message['Subject'] = 'New Jouft waiting list request'
+    message['To'] = recipient
+    message['Subject'] = email_subject(settings, 'New Jouft waiting list request')
     labels = ['First name', 'Email', 'City', 'State', 'Clothing sizes', 'Shoe sizes (US)', 'Brands owned', 'Brands wanted', 'Pieces to list', 'Typical value', 'Email consent']
     body = ['A waiting list request was submitted.', f'Submitted at (UTC): {submitted_at}', '']
     body.extend(f'{label}: {display_value(data.get(key))}' for label, key in zip(labels, CSV_FIELDS))
@@ -196,7 +200,7 @@ def notify_admin(settings, data, submitted_at):
             try:
                 import boto3
                 session = boto3.session.Session(region_name=settings.ses_region or settings.aws_region or 'us-east-1', aws_access_key_id=settings.ses_access_key_id or None, aws_secret_access_key=settings.ses_secret_access_key or None, aws_session_token=settings.ses_session_token or None)
-                ses_client(session, settings.ses_endpoint_url or None).send_raw_email(Source=sender, Destinations=['admin@jouft.com'], RawMessage={'Data': message.as_bytes()})
+                ses_client(session, settings.ses_endpoint_url or None).send_raw_email(Source=sender, Destinations=[recipient], RawMessage={'Data': message.as_bytes()})
             except Exception:
                 if provider != 'auto' or not settings.smtp_host: raise
                 smtp_send()

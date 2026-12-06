@@ -1,5 +1,6 @@
 """Daily match observations and SES digest delivery; no AI calls or listing writes."""
 from .notification_delivery import ses_client
+from .notification_policy import email_recipient, email_subject
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from html import escape
@@ -155,6 +156,11 @@ def compose(settings, email, token, matches):
 
 
 def send_ses(settings, message):
+    recipient = email_recipient(settings, message['To'])
+    if not recipient:
+        return 'suppressed'
+    message.replace_header('To', recipient)
+    message.replace_header('Subject', email_subject(settings, str(message['Subject'])))
     import boto3
     from botocore.exceptions import ClientError
     session = boto3.session.Session(region_name=settings.ses_region or settings.aws_region,

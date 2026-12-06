@@ -133,6 +133,6 @@ def drain(db,settings,only_event=None,limit=100):
                     c.execute(f'UPDATE trade_shipments SET last_ship_reminder_at={p},ship_reminder_count=COALESCE(ship_reminder_count,0)+1 WHERE shipment_id={p}',(utc_now_iso(),m['payload']['shipment_id']))
             if state not in ('pending','sending'):
                 c.execute(f'UPDATE notification_email_groups SET active_batch_id=NULL,next_batch_at={p} WHERE owner_subject={p} AND category={p} AND active_batch_id={p}',((datetime.now(timezone.utc)+timedelta(seconds=COLLECTION_SECONDS)).isoformat(),owner,payload['category'],batch))
-        log_json('notification_email_batch_result',batch_id=batch,owner_subject=owner,category=payload['category'],item_count=visible_count,member_count=len(valid),state=state,result=result)
+        log_json('notification_email_batch_result',environment=settings.app_env,batch_id=batch,owner_subject=owner,category=payload['category'],item_count=visible_count,member_count=len(valid),state=state,result=result)
         results.append(result)
     return results

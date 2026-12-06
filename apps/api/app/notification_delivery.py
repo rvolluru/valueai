@@ -320,7 +320,7 @@ def drain(db, settings, only_event=None, limit=100):
                 c.execute(f'''UPDATE trade_shipments SET last_ship_reminder_at={p},ship_reminder_count=COALESCE(ship_reminder_count,0)+1
                     WHERE shipment_id={p}''', (utc_now_iso(), payload['shipment_id']))
             c.execute("UPDATE notification_deliveries SET state='failed' WHERE state='pending' AND attempts>=3")
-        log_json('notification_delivery_result', event_id=key, owner_subject=owner, channel=channel, state=state, result=result)
+        log_json('notification_delivery_result', environment=settings.app_env, event_id=key, owner_subject=owner, channel=channel, state=state, result=result)
         attempts.append(result)
     from .notification_email_batches import drain as drain_emails
     return attempts + drain_emails(db,settings,only_event,limit)
