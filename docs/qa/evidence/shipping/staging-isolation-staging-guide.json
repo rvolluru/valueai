@@ -1,0 +1,10 @@
+{
+  "environment": "staging",
+  "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261206-staging-isolation-guide",
+  "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:37",
+  "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:38",
+  "health": 200,
+  "auth": 401,
+  "guide_sha256": "171c8ae9844bc833af5590231a7678e4fb3f576609a703e0514728f5452ac5ce",
+  "workers_unchanged": true
+}

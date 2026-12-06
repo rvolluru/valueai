@@ -1,0 +1,13 @@
+[
+  {
+    "environment": "prod",
+    "pre_cutover_eligible_or_sent": 0,
+    "duplicate_accepted_delivery_keys": 0
+  },
+  {
+    "environment": "prod",
+    "production_recipient_policy_unchanged": true,
+    "production_sender_envelope_dry_run_verified": true,
+    "probe_sent_no_messages": true
+  }
+]

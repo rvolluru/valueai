@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-06",
+  "category": "ready_to_ship",
+  "matching_shipment_count": 3,
+  "same_owner": true,
+  "same_recipient": true,
+  "same_shipment_tracking_identities": true,
+  "production_accepted_at": "2026-12-06T12:41:36.663501-05:00",
+  "staging_accepted_at": "2026-12-06T12:50:44.658626-05:00",
+  "each_environment_provider_attempts": 1,
+  "cause": "Copied production data independently emitted customer reminders from both environments"
+}

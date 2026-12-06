@@ -1,6 +1,6 @@
 # Jouft listing analysis: complete process
 
-Staging notification isolation — December 6, 2026 (**implemented locally; deployment pending**).
+Staging notification isolation — December 6, 2026 (**deployed in staging; API and worker delivery canaries verified**).
 Application SES/SMTP email delivery, including listing-publication, shipping, billing,
 support, match-feed and access-request notifications, redirects staging recipients
 to `STAGING_NOTIFICATION_EMAIL` (default: the SES success simulator). Empty or invalid

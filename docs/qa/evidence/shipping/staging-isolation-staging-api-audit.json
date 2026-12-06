@@ -1,0 +1,15 @@
+[
+  {
+    "environment": "staging",
+    "pre_cutover_eligible_or_sent": 0,
+    "duplicate_accepted_delivery_keys": 0
+  },
+  {
+    "environment": "staging",
+    "staging_destination_is_ses_simulator": true,
+    "actual_ses_envelope_verified_before_network": true,
+    "canary_provider_result": "sent_ses",
+    "copied_device_push_blocked": true,
+    "real_customer_contacted": false
+  }
+]

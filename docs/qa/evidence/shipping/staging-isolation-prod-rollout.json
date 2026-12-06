@@ -1,0 +1,33 @@
+{
+  "environment": "prod",
+  "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:release-20261206-staging-isolation-guide",
+  "previous": {
+    "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:216",
+    "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:82"
+  },
+  "deployed": {
+    "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:217",
+    "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:83"
+  },
+  "image_digests": [
+    "sha256:d2bcf25534c261e1f636148c6e8282c15a8d88570578a703e4f416eeb92f6684",
+    "sha256:d2bcf25534c261e1f636148c6e8282c15a8d88570578a703e4f416eeb92f6684"
+  ],
+  "health": 200,
+  "authenticated_routes_require_login": true,
+  "background_tracking_owner": "analysis-worker",
+  "auto_track": true,
+  "runtime_credentials_preserved": true,
+  "services": [
+    {
+      "name": "valueai-mvp-api",
+      "running": 2,
+      "desired": 2
+    },
+    {
+      "name": "valueai-mvp-analysis-worker",
+      "running": 2,
+      "desired": 2
+    }
+  ]
+}
