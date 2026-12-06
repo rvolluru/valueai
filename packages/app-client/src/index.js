@@ -422,8 +422,8 @@ export function createApiClient(options) {
         offset = page.next_offset;
       }
     },
-    incomingOffers: (status = "pending", limit = 50, auth = {}) =>
-      get(`/v1/offers/incoming?status=${encodeURIComponent(status)}&limit=${limit}`, auth),
+    incomingOffers: (status = "pending", limit = 50, auth = {}, offerId = "") =>
+      get(`/v1/offers/incoming?status=${encodeURIComponent(status)}&limit=${limit}${offerId ? `&offer_id=${encodeURIComponent(offerId)}` : ""}`, auth),
     offerAction: (offerId, status, receiveAddress = null, selectedOfferedListingId = null, auth = {}) => {
       const selectedIsAuth = selectedOfferedListingId
         && typeof selectedOfferedListingId === "object"

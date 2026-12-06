@@ -164,3 +164,19 @@ def test_group_provider_sends_one_message_with_both_text_and_html(monkeypatch):
     assert sent[0]['Message']['Subject']['Data']=='Jouft: 2 shipments delivered'
     for body in sent[0]['Message']['Body'].values():
         assert 'trade-1' in body['Data'] and 'trade-2' in body['Data']
+
+
+def test_email_uses_public_logo_and_encoded_trade_and_carrier_links():
+    from app.notification_email import shipment_links
+    item=dict(item_title='Item',offer_id='trade &/1',tracking_number='TRACK &/1',carrier='USPS')
+    trade,tracking,logo=shipment_links(item,'https://staging.jouft.com/?tab=inbox')
+    assert trade=='https://staging.jouft.com/?tab=inbox&offer=trade%20%26%2F1'
+    assert tracking=='https://tools.usps.com/go/TrackConfirmAction?tLabels=TRACK%20%26%2F1'
+    assert logo=='https://staging.jouft.com/ui/branding/jouft-logo.png'
+    _,text,html=render('Member','ready_to_ship',[item],'https://staging.jouft.com/?tab=inbox')
+    assert '<img src="'+logo+'" alt="Jouft"' in html
+    assert 'href="'+trade.replace('&','&amp;')+'"' in html
+    assert 'href="'+tracking+'"' in html
+    assert trade in text and tracking in text
+    assert '__JOUFT_LOGO__' not in html
+    assert shipment_links({**item,'carrier':'Other'},'https://jouft.com/?tab=inbox')[1].startswith('https://jouft.com/?tab=inbox&offer=')

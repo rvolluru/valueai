@@ -1578,9 +1578,9 @@ async function createOfferRemote({ apiBaseUrl, apiKey, bearerToken, payload }) {
   return client.createOffer(payload, authContext(bearerToken))
 }
 
-async function fetchIncomingOffersRemote({ apiBaseUrl, apiKey, bearerToken, status = 'pending', limit = 50 }) {
+async function fetchIncomingOffersRemote({ apiBaseUrl, apiKey, bearerToken, status = 'pending', limit = 50, offerId = '' }) {
   const { client, authContext } = createWebApiClient({ apiBaseUrl, apiKey })
-  return client.incomingOffers(status, limit, authContext(bearerToken))
+  return client.incomingOffers(status, limit, authContext(bearerToken), offerId)
 }
 
 async function actionOfferRemote({ apiBaseUrl, apiKey, bearerToken, offerId, status, receiveAddress = null, selectedOfferedListingId = null }) {
@@ -3067,7 +3067,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [zoomedListingImage, setZoomedListingImage] = useState(null)
   const [zoomedListingImageScale, setZoomedListingImageScale] = useState(1)
   const zoomSwipeStart = useRef(null)
-  const [offerStatusFilter, setOfferStatusFilter] = useState('active')
+  const linkedTradeScrollRef = useRef('')
+  const [offerStatusFilter, setOfferStatusFilter] = useState(() => new URLSearchParams(window.location.search).get('offer') ? 'all' : 'active')
   const [closetFilter, setClosetFilter] = useState('all')
   const [closetSearch, setClosetSearch] = useState('')
   const [closetSearchResults, setClosetSearchResults] = useState([])
@@ -3925,7 +3926,12 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       status,
       limit: 50,
     })
-    const items = Array.isArray(payload?.items) ? payload.items : []
+    const items = Array.isArray(payload?.items) ? [...payload.items] : []
+    const linkedOffer = activeTabRef.current === 'inbox' && status === 'all' ? new URLSearchParams(window.location.search).get('offer') : ''
+    if (linkedOffer && !items.some((offer) => offer.offer_id === linkedOffer)) {
+      const targeted = await fetchIncomingOffersRemote({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim(), bearerToken, status: 'all', offerId: linkedOffer }).catch(() => ({ items: [] }))
+      items.unshift(...(targeted?.items || []))
+    }
     const actorSubject = typeof payload?.actor?.subject === 'string' ? payload.actor.subject : ''
     if (status === 'active' || status === 'pending' || status === 'all') {
       setActiveTradeRequestListingIds(items
@@ -5873,6 +5879,21 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       setOfferActionBusyById((prev) => ({ ...prev, [offerId]: '' }))
     }
   }
+
+  useEffect(() => {
+    if (activeTab === 'inbox' && new URLSearchParams(window.location.search).get('offer')) setOfferStatusFilter('all')
+  }, [activeTab, routeRevision])
+
+  useEffect(() => {
+    if (activeTab !== 'inbox') return
+    const offerId = new URLSearchParams(window.location.search).get('offer')
+    const key = `${routeRevision}:${offerId}`
+    const card = offerId && document.getElementById(`trade-${offerId}`)
+    if (card && linkedTradeScrollRef.current !== key) {
+      card.scrollIntoView({ block: 'start' })
+      linkedTradeScrollRef.current = key
+    }
+  }, [activeTab, routeRevision, incomingOffers])
 
   useEffect(() => {
     if (activeTab !== 'sender_items') return
@@ -8551,7 +8572,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     ).slice(0, 4)
                     const targetHero = targetThumbs[0] || null
                     return (
-                    <article key={offer.offer_id} className="inbox-editorial-card">
+                    <article key={offer.offer_id} id={`trade-${offer.offer_id}`} style={{ scrollMarginTop: 100 }} className="inbox-editorial-card">
                       <div className="inbox-editorial-frame">
                         <div className="inbox-editorial-media">
                           <button type="button" className="inbox-target-hero" onClick={() => openTradeDetailListing(offer.target_listing || null)}>

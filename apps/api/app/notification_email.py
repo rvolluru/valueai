@@ -2,7 +2,7 @@
 from email.message import EmailMessage
 from html import escape
 import smtplib
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote, urlsplit, urlunsplit
 
 import boto3
 from .notification_delivery import email_failure, ses_client
@@ -23,6 +23,23 @@ def trade_url(settings):
     return base + '/?tab=inbox'
 
 
+def shipment_links(item, url):
+    parsed = urlsplit(url)
+    root = urlunsplit((parsed.scheme, parsed.netloc, '', '', ''))
+    trade = root + '/?tab=inbox&offer=' + quote(str(item.get('offer_id') or ''), safe='')
+    number = quote(str(item.get('tracking_number') or ''), safe='')
+    carrier = str(item.get('carrier') or '').strip().lower()
+    destinations = {
+        'usps': 'https://tools.usps.com/go/TrackConfirmAction?tLabels=',
+        'ups': 'https://www.ups.com/track?tracknum=',
+        'fedex': 'https://www.fedex.com/fedextrack/?trknbr=',
+        'dhl': 'https://www.dhl.com/global-en/home/tracking.html?tracking-id=',
+        'dhl_express': 'https://www.dhl.com/global-en/home/tracking.html?tracking-id=',
+    }
+    tracking = destinations[carrier] + number if number and carrier in destinations else trade
+    return trade, tracking, root + '/ui/branding/jouft-logo.png'
+
+
 def render(customer_name, status_category, items, url):
     count = len(items)
     status = {'ready_to_ship': 'ready to ship', 'tracking:shipped': 'in transit',
@@ -35,9 +52,11 @@ def render(customer_name, status_category, items, url):
     cards = []
     for item in items:
         title = str(item.get('item_title') or 'Trade shipment')
+        trade_link, tracking_link, _ = shipment_links(item, url)
         text.extend([title, 'Trade: ' + str(item.get('offer_id') or ''),
             'Tracking: ' + str(item.get('tracking_number') or 'Pending'),
             'Carrier: ' + str(item.get('carrier') or 'Carrier'), 'Service: ' + str(item.get('service_level') or '')])
+        text.extend(['View trade: ' + trade_link, 'Track shipment: ' + tracking_link])
         rows = [('TRADE NUMBER', item.get('offer_id')), ('TRACKING NUMBER', item.get('tracking_number') or 'Pending'),
                 ('CARRIER', item.get('carrier')), ('SERVICE', item.get('service_level'))]
         if item.get('status_details'):
@@ -50,10 +69,12 @@ def render(customer_name, status_category, items, url):
             link = '<p><a style="color:#111" href="' + escape(label, quote=True) + '">VIEW SHIPPING LABEL</a></p>'
             text.append('View shipping label: ' + label)
         text.append('')
-        details = ''.join('<p style="margin:0 0 12px;font-size:14px;line-height:1.6;word-break:break-word"><span style="font-size:11px;letter-spacing:1px">' + escape(key) + '</span><br>' + escape(str(value)) + '</p>' for key, value in rows if value)
+        details = ''.join('<p style="margin:0 0 12px;font-size:14px;line-height:1.6;word-break:break-word"><span style="font-size:11px;letter-spacing:1px">' + escape(key) + '</span><br>' + ('<a style="color:#111;text-decoration:underline" href="' + escape(trade_link if key == 'TRADE NUMBER' else tracking_link, quote=True) + '">' + escape(str(value)) + '</a>' if key in ('TRADE NUMBER', 'TRACKING NUMBER') and value != 'Pending' else escape(str(value))) + '</p>' for key, value in rows if value)
         cards.append('<tr><td style="padding:26px 0;border-top:1px solid #dddddd"><h2 style="margin:0 0 20px;font-size:21px;line-height:1.3">' + escape(title) + '</h2>' + details + link + '</td></tr>')
     text.extend(['View your trades: ' + url, '', 'Jouft'])
-    html = '''<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="640" style="width:100%;max-width:640px" cellpadding="0" cellspacing="0"><tr><td style="padding:32px 28px 44px"><a href="''' + escape(url, quote=True) + '''" style="font-size:32px;letter-spacing:5px;font-weight:700;color:#111;text-decoration:none">JOUFT</a><h1 style="margin:56px 0 32px;font-size:36px;line-height:1.15;font-weight:800;letter-spacing:-1px">''' + escape(heading) + '</h1><p style="font-size:17px;line-height:1.6">Hi ' + escape(customer_name or 'there') + ',</p><p style="font-size:17px;line-height:1.6;margin-bottom:30px">Your shipping updates are together below. Open your trades for the latest details.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + ''.join(cards) + '</table><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#000000"><a href="' + escape(url, quote=True) + '" style="display:inline-block;padding:22px 36px;color:#fff;text-decoration:none;font-size:16px;font-weight:700;letter-spacing:.5px">VIEW YOUR TRADES</a></td></tr></table><p style="margin:40px 0 0;border-top:1px solid #ddd;padding-top:20px;font-size:12px;line-height:1.6;color:#666">Shipping updates for your Jouft trades.</p></td></tr></table></td></tr></table></body></html>'
+    html = '''<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#fff;color:#111;font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="640" style="width:100%;max-width:640px" cellpadding="0" cellspacing="0"><tr><td style="padding:32px 28px 44px"><a href="''' + escape(url, quote=True) + '''" style="color:#111;text-decoration:none">__JOUFT_LOGO__</a><h1 style="margin:56px 0 32px;font-size:36px;line-height:1.15;font-weight:800;letter-spacing:-1px">''' + escape(heading) + '</h1><p style="font-size:17px;line-height:1.6">Hi ' + escape(customer_name or 'there') + ',</p><p style="font-size:17px;line-height:1.6;margin-bottom:30px">Your shipping updates are together below. Open your trades for the latest details.</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">' + ''.join(cards) + '</table><table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#000000"><a href="' + escape(url, quote=True) + '" style="display:inline-block;padding:22px 36px;color:#fff;text-decoration:none;font-size:16px;font-weight:700;letter-spacing:.5px">VIEW YOUR TRADES</a></td></tr></table><p style="margin:40px 0 0;border-top:1px solid #ddd;padding-top:20px;font-size:12px;line-height:1.6;color:#666">Shipping updates for your Jouft trades.</p></td></tr></table></td></tr></table></body></html>'
+    logo_url = shipment_links({}, url)[2]
+    html = html.replace('__JOUFT_LOGO__', '<img src="' + escape(logo_url, quote=True) + '" alt="Jouft" width="190" style="display:block;width:190px;max-width:100%;height:auto;border:0">', 1)
     return subject, '\n'.join(text), html
 
 
