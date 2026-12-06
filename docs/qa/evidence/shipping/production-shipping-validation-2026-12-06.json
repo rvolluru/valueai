@@ -1,0 +1,99 @@
+{
+  "date": "2026-12-06",
+  "environment": "production",
+  "test_type": "explicit simulated tracking transitions on one accepted two-leg trade",
+  "final_result": {
+    "final_validation_passed": true,
+    "at": "2026-12-06T19:03:22.172439+00:00",
+    "deliveries": {
+      "out_for_delivery/email/skipped": 4,
+      "out_for_delivery/push/sent": 4,
+      "shipped/email/sent": 4,
+      "shipped/push/sent": 4,
+      "delivered/email/sent": 4,
+      "delivered/push/sent": 4
+    },
+    "email_groups": [
+      {
+        "category": "tracking:delivered",
+        "state": "sent",
+        "attempts": 1,
+        "result": "sent_ses",
+        "members": 2
+      },
+      {
+        "category": "tracking:shipped",
+        "state": "sent",
+        "attempts": 1,
+        "result": "sent_ses",
+        "members": 2
+      },
+      {
+        "category": "tracking:out_for_delivery",
+        "state": "skipped",
+        "attempts": 1,
+        "result": "skipped_empty_group",
+        "members": 2
+      },
+      {
+        "category": "tracking:delivered",
+        "state": "sent",
+        "attempts": 1,
+        "result": "sent_ses",
+        "members": 2
+      },
+      {
+        "category": "tracking:shipped",
+        "state": "sent",
+        "attempts": 1,
+        "result": "sent_ses",
+        "members": 2
+      },
+      {
+        "category": "tracking:out_for_delivery",
+        "state": "skipped",
+        "attempts": 1,
+        "result": "skipped_empty_group",
+        "members": 2
+      }
+    ],
+    "repeat_dispatch_created_no_attempts": true,
+    "collection_delays_untouched": true,
+    "final_dispatch_source": "manual invocation of production dispatcher after collection eligibility",
+    "trade_status": "accepted",
+    "shipment_statuses": [
+      "delivered",
+      "delivered"
+    ]
+  },
+  "scheduled_worker_email_evidence": [
+    {
+      "at": "2026-12-06T18:57:05.427000+00:00",
+      "source": "background-worker",
+      "category": "tracking:shipped",
+      "item_count": 2,
+      "state": "sent",
+      "result": "sent_ses"
+    },
+    {
+      "at": "2026-12-06T18:57:05.932000+00:00",
+      "source": "background-worker",
+      "category": "tracking:shipped",
+      "item_count": 2,
+      "state": "sent",
+      "result": "sent_ses"
+    }
+  ],
+  "in_app_records": 12,
+  "push_provider_accepted": 12,
+  "actual_grouped_emails_accepted": 4,
+  "duplicate_accepted_delivery_keys": 0,
+  "terminal_reminders_and_tracking_excluded": true,
+  "carrier_movement_verified": false,
+  "provider_transaction_matches": 0,
+  "provider_recent_transactions_examined": 0,
+  "local_purchase_transaction_ids_available": false,
+  "device_and_inbox_receipt_confirmed_by_user": false,
+  "labels_and_tracking_numbers_preserved": true,
+  "runtime_deployment_changed": false
+}
