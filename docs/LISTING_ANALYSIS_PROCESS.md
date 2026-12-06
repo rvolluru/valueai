@@ -1,5 +1,20 @@
 # Jouft listing analysis: complete process
 
+Shipping email grouping — December 5, 2026 (**implemented locally; deployment pending**).
+Migration `0023_notification_email_batches` adds durable email group membership.
+Shipping emails collect for five minutes and dispatch on the next 15-minute worker
+pass. Each account receives one summary per category: ready-to-ship labels and
+reminders share a category; each canonical tracking phase has its own category.
+Each email contains up to 100 shipments, with trade, carrier, tracking and available
+label details. Larger queues continue in later windows. Push and in-app alerts
+remain immediate. Label purchase reports `queued_for_group` for queued email.
+A group freezes its members before provider I/O and retains individual delivery
+audits. Explicit rejection retries the frozen group within the existing attempt
+budget; interrupted/uncertain sends hold every member without regrouping. Original
+expiry and current shipment identity/status are rechecked before every send.
+Restarting or deploying never resets membership, cutover or delivery history.
+Analysis decisions and publication gates are unchanged.
+
 Notification delivery hardening — December 4, 2026 (**server/web and worker deployed
 and verified in staging and production; mobile update required**).
 Migrations `0021_notification_delivery` and `0022_notification_semantic_identity` add a durable event ledger, per-recipient/channel

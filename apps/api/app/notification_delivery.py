@@ -95,10 +95,15 @@ def _event(cursor, p, key, payload, occurred, alertable=True, ttl=MAX_EVENT_AGE)
                 (notification_id, owner, notice.get('actor_subject'), notice['type'], notice['title'],
                  notice['body'], notice.get('entity_id'), notice.get('action_tab'), now if eligible else occurred, notice.get('read_at')))
         for channel in recipient.get('channels', []):
+            next_attempt=now
+            if channel=='email':
+                from .notification_email_batches import COLLECTION_SECONDS
+                next_attempt=(parse(now)+timedelta(seconds=COLLECTION_SECONDS)).isoformat()
             cursor.execute(f'''INSERT INTO notification_deliveries
                 (event_id,owner_subject,channel,state,attempts,next_attempt_at,updated_at)
                 VALUES ({p},{p},{p},{p},0,{p},{p}) ON CONFLICT(event_id,owner_subject,channel) DO NOTHING''',
-                (key, owner, channel, 'pending' if eligible else 'suppressed', now, now))
+                (key, owner, channel, 'pending' if eligible else 'suppressed',
+                 next_attempt, now))
     # Save derived notification IDs, so retries always use the same push ID.
     cursor.execute(f'UPDATE notification_events SET payload_json={p} WHERE event_id={p}', (json.dumps(payload), key))
     return True
@@ -247,13 +252,16 @@ def drain(db, settings, only_event=None, limit=100):
         c.execute(f"UPDATE notification_delivery_attempts SET state='unknown',result='interrupted_send',completed_at={p} WHERE state='sending' AND started_at<{p}", (now.isoformat(), (now-timedelta(minutes=5)).isoformat()))
         c.execute(f'''UPDATE notification_deliveries SET state='expired',last_result='event_expired'
             WHERE state='pending' AND event_id IN (SELECT event_id FROM notification_events WHERE expires_at<{p})''', (now.isoformat(),))
+    from .notification_email_batches import maintain
+    with transaction(db) as (c,p):
+        maintain(c,p)
     attempts = []
     for _ in range(limit):
         now = datetime.now(timezone.utc)
         with transaction(db) as (c, p):
             c.execute(f'''SELECT d.event_id,d.owner_subject,d.channel,e.payload_json FROM notification_deliveries d
                 JOIN notification_events e ON e.event_id=d.event_id
-                WHERE d.state='pending' AND d.next_attempt_at<={p} AND e.expires_at>={p}
+                WHERE d.channel='push' AND d.state='pending' AND d.next_attempt_at<={p} AND e.expires_at>={p}
                 AND d.attempts<{p}''' + (f' AND d.event_id={p}' if only_event else '') +
                 ' ORDER BY d.next_attempt_at,d.event_id LIMIT 1' + (' FOR UPDATE OF d SKIP LOCKED' if p == '%s' else ''),
                 (now.isoformat(), now.isoformat(), MAX_ATTEMPTS) + ((only_event,) if only_event else ()))
@@ -278,21 +286,11 @@ def drain(db, settings, only_event=None, limit=100):
                 obsolete = obsolete or bool(trade and trade.get('status') != 'accepted')
             if payload['kind'] == 'label':
                 trade = db.get_trade_offer_by_id(payload['offer_id'])
-                obsolete = not current or current.get('status') == 'cancelled' or current.get('tracking_number') != payload.get('tracking_number') or bool(trade and trade.get('status') != 'accepted')
+                obsolete = not current or canonical(current.get('status')) != 'label_created' or current.get('tracking_number') != payload.get('tracking_number') or bool(trade and trade.get('status') != 'accepted')
             if obsolete:
                 result = 'skipped_superseded'
             elif channel == 'push':
                 result = main._send_expo_push_notification(db=db, settings=settings, notification=recipient['notification']) or 'sent_test'
-            else:
-                person = main._subject_shipping_snapshot(db, owner, settings)
-                kwargs = dict(settings=settings, to_email=person.get('email'), customer_name=person.get('name'),
-                    **{k: payload.get(k) for k in ['offer_id', 'tracking_number', 'carrier', 'service_level']})
-                if payload['kind'] == 'tracking':
-                    result = main._send_tracking_update_email_if_configured(**kwargs, **{k: payload.get(k) for k in ['status_label', 'status_details', 'tracking_eta']})
-                elif payload['kind'] == 'reminder':
-                    result = main._send_shipping_reminder_email_if_configured(**kwargs, label_url=payload['label_url'], reminder_count=payload['reminder_count'])
-                else:
-                    result = main._send_label_email_if_configured(**kwargs, label_url=payload['label_url'])
             state = 'sent' if result.startswith('sent') else 'pending' if result.startswith('rejected_') else 'unknown' if result.startswith(('unknown_', 'failed_')) else 'skipped'
         except Exception as exc:
             result, state = 'unknown_' + type(exc).__name__, 'unknown'
@@ -307,4 +305,5 @@ def drain(db, settings, only_event=None, limit=100):
             c.execute("UPDATE notification_deliveries SET state='failed' WHERE state='pending' AND attempts>=3")
         log_json('notification_delivery_result', event_id=key, owner_subject=owner, channel=channel, state=state, result=result)
         attempts.append(result)
-    return attempts
+    from .notification_email_batches import drain as drain_emails
+    return attempts + drain_emails(db,settings,only_event,limit)

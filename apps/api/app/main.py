@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from .notification_delivery import ses_client
+from .notification_email import send_group as _send_shipping_email_group
 
 from .usernames import UsernameError
 
@@ -3300,7 +3301,7 @@ def _create_user_notification_and_push(
 
 
 @app.get('/v1/admin/notification-deliveries')
-def admin_notification_deliveries(state: str = Query('unknown', pattern='^(unknown|failed|expired|pending|sent|skipped|suppressed|sending)$'), principal: AuthPrincipal = Depends(require_admin_user), db: Database = Depends(get_db)):
+def admin_notification_deliveries(state: str = Query('unknown', pattern='^(unknown|failed|expired|pending|sent|skipped|suppressed|sending|batched)$'), principal: AuthPrincipal = Depends(require_admin_user), db: Database = Depends(get_db)):
     counts = db.fetchall("SELECT state,channel,COUNT(*) FROM notification_deliveries GROUP BY state,channel")
     attempts = db.fetchall(f"SELECT event_id,owner_subject,channel,attempts,last_result,updated_at FROM notification_deliveries WHERE state={db.param} ORDER BY updated_at DESC LIMIT 100",(state,))
     db.commit()
@@ -8913,8 +8914,11 @@ def create_shipping_labels(
     email_result = "skipped_no_label"
     if created_or_updated and str(created_or_updated.get("label_url") or "").strip():
         from .notification_delivery import queue_label, drain
-        results = drain(db, settings, only_event=queue_label(db, created_or_updated))
-        email_result = results[0] if results else 'already_recorded'
+        key = queue_label(db, created_or_updated)
+        drain(db, settings, only_event=key)
+        state = db.fetchone(f"SELECT state FROM notification_deliveries WHERE event_id={db.param} AND owner_subject={db.param} AND channel='email'",(key,principal.subject))
+        db.commit()
+        email_result = 'queued_for_group' if state and state[0] in {'pending','batched'} else (state[0] if state else 'already_recorded')
 
     return {"offer_id": offer_id, "count": len(shipments), "shipments": shipments, "email_status": email_result}
 

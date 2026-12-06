@@ -89,7 +89,7 @@ def test_ambiguous_acceptance_is_not_replayed_after_process_crash(flow, monkeypa
         raise SystemExit('process died after provider accepted')
     monkeypatch.setattr(main, '_send_shipping_reminder_email_if_configured', killed)
     with pytest.raises(SystemExit): delivery.drain(db, settings, only_event=key)
-    db.execute("UPDATE notification_deliveries SET updated_at=? WHERE event_id=?", ((datetime.now(timezone.utc)-timedelta(minutes=10)).isoformat(),key));db.commit()
+    db.execute("UPDATE notification_deliveries SET updated_at=? WHERE state IN ('sending','batched')", ((datetime.now(timezone.utc)-timedelta(minutes=10)).isoformat(),));db.commit()
     delivery.drain(db, settings, only_event=key)
     assert len(sent) == 1
     assert db.fetchone('SELECT state FROM notification_deliveries WHERE event_id=?',(key,))[0] == 'unknown'
@@ -104,7 +104,7 @@ def test_explicit_rejection_retries_are_bounded_and_do_not_reset_on_restart(flow
     calls = []
     monkeypatch.setattr(main, '_send_shipping_reminder_email_if_configured', lambda **kw: calls.append(kw) or 'rejected_ses_Throttling')
     for _ in range(5):
-        db.execute('UPDATE notification_deliveries SET next_attempt_at=? WHERE event_id=?', ('2000-01-01',key));db.commit()
+        db.execute('UPDATE notification_deliveries SET next_attempt_at=? WHERE event_id=? OR event_id IN (SELECT batch_id FROM notification_email_members WHERE event_id=?)', ('2000-01-01',key,key));db.commit()
         restart = Database(db.url)
         delivery.drain(restart,settings,only_event=key)
         restart.close()
@@ -190,7 +190,7 @@ def test_migration_seeds_history_without_replaying_existing_notifications(tmp_pa
     from app.settings import Settings
     db = Database('sqlite:///'+str(tmp_path/'cutover.db'))
     with monkeypatch.context() as scoped:
-        scoped.setattr(migrations,'MIGRATIONS',migrations.MIGRATIONS[:-1])
+        scoped.setattr(migrations,'MIGRATIONS',migrations.MIGRATIONS[:next(i for i,(v,_) in enumerate(migrations.MIGRATIONS) if v=='0021_notification_delivery')])
         db.initialize()
     db.create_user_notification(notification_id='historic-id',owner_subject='owner',actor_subject='actor',
         type='trade-accepted',title='Trade accepted',body='Trade accepted.',entity_id='trade',action_tab='inbox')
@@ -235,6 +235,7 @@ def test_expiry_is_rechecked_between_provider_calls(flow,monkeypatch):
         @classmethod
         def now(cls,tz=None):return cls.current
     monkeypatch.setattr(delivery,'datetime',Clock)
+    monkeypatch.setattr('app.notification_email_batches.datetime',Clock)
     calls=[]
     def send(**kw):
         calls.append(kw)

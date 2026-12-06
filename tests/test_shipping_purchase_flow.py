@@ -19,6 +19,22 @@ def flow(tmp_path,monkeypatch):
     monkeypatch.setattr(main,'_receive_address_snapshot_from_offer',lambda **kw:dict(address))
     monkeypatch.setattr(main,'_hydrate_shipment_party_fields',lambda db,s:s)
     monkeypatch.setattr(main,'_send_label_email_if_configured',lambda **kw:'skipped')
+    monkeypatch.setattr('app.notification_email_batches.COLLECTION_SECONDS',0)
+    # Legacy single-item assertions capture the new grouped transport without
+    # contacting real providers; dedicated batch tests exercise multiple items.
+    def group_adapter(**kw):
+        item=kw['items'][0]
+        args={k:kw[k] for k in ['settings','to_email','customer_name']}
+        args.update({k:item.get(k) for k in ['offer_id','tracking_number','carrier','service_level']})
+        if item['kind']=='tracking':
+            args.update(status_label=main._tracking_status_label(kw['status_category'].split(':')[-1]),status_details=item.get('status_details'),tracking_eta=item.get('tracking_eta'))
+            return main._send_tracking_update_email_if_configured(**args)
+        args['label_url']=item.get('label_url')
+        if item['kind']=='reminder':
+            args['reminder_count']=item.get('reminder_count',1)
+            return main._send_shipping_reminder_email_if_configured(**args)
+        return main._send_label_email_if_configured(**args)
+    monkeypatch.setattr(main,'_send_shipping_email_group',group_adapter)
     monkeypatch.setattr(main,'_shippo_quote_rate',lambda **kw:{'status':'quoted','rate_id':'rate','amount':'9','currency':'USD','carrier':'USPS','service_level':'Ground'})
     calls=[]
     def provider(**kw):calls.append(kw);return {'status':'label_created','transaction_id':'tx','label_url':'https://label','tracking_number':'TRACK','carrier':'USPS','service_level':'Ground'}

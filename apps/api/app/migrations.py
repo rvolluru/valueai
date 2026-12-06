@@ -280,6 +280,17 @@ def _notification_semantic_identity(db):
     db.commit()
 
 
+def _notification_email_batches(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_email_groups (
+        owner_subject TEXT NOT NULL,category TEXT NOT NULL,active_batch_id TEXT,next_batch_at TEXT NOT NULL,
+        PRIMARY KEY(owner_subject,category))""")
+    db.execute("""CREATE TABLE IF NOT EXISTS notification_email_members (
+        event_id TEXT NOT NULL,owner_subject TEXT NOT NULL,batch_id TEXT NOT NULL,
+        PRIMARY KEY(event_id,owner_subject))""")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_notification_email_batch_members ON notification_email_members(batch_id)")
+    db.commit()
+
+
 MIGRATIONS = (
     ("0001_application_schema", _baseline),
     ("0002_analysis_listing_links", _analysis_history),
@@ -303,6 +314,7 @@ MIGRATIONS = (
     ("0020_listing_size_details", _listing_size_details),
     ("0021_notification_delivery", _notification_delivery),
     ("0022_notification_semantic_identity", _notification_semantic_identity),
+    ("0023_notification_email_batches", _notification_email_batches),
 )
 
 
