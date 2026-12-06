@@ -136,18 +136,30 @@ def _label_time(c, p, offer, owner, fallback):
     return parse(fallback)
 
 
+def tracking_body(item_title, sender_username, status):
+    title = ' '.join(str(item_title or '').split()) or 'An item'
+    if len(title) > 160:
+        title = title[:159].rstrip() + '…'
+    username = str(sender_username or '').strip().lstrip('@')[:40]
+    sender = '@' + username if username else 'the sender'
+    movement = {'shipped': 'is in transit', 'out_for_delivery': 'is out for delivery',
+                'delivered': 'is delivered', 'returned': 'has been returned',
+                'exception': 'has a delivery issue', 'label_created': 'is ready to ship'}
+    return f"{title} from {sender} {movement.get(status, 'has a shipping update')}."
+
+
 def transition(db, shipment_id, snapshot, notify=True, manual=False):
     """Persist the transition and its notifications in one row-locked transaction."""
     key = None
     now = datetime.now(timezone.utc)
     with transaction(db) as (c, p):
         c.execute(f'''SELECT status,tracking_status,tracking_status_updated_at,from_subject,to_subject,
-            offer_id,carrier,service_level,tracking_number,created_at,shipped_at
+            offer_id,carrier,service_level,tracking_number,created_at,shipped_at,from_listing_id
             FROM trade_shipments WHERE shipment_id={p}''' + (' FOR UPDATE' if p == '%s' else ''), (shipment_id,))
         row = c.fetchone()
         if not row:
             return None
-        old, raw, previous_date, sender, recipient, offer, carrier, service, number, created, shipped_at = row
+        old, raw, previous_date, sender, recipient, offer, carrier, service, number, created, shipped_at, listing_id = row
         old_state, next_state = canonical(raw or old), canonical(snapshot['tracking_status'] or snapshot['status'])
         occurrence = parse(snapshot.get('tracking_status_updated_at'))
         previous = parse(previous_date)
@@ -174,11 +186,16 @@ def transition(db, shipment_id, snapshot, notify=True, manual=False):
             key = event_id('tracking', shipment_id, next_state, event_time.isoformat())
             from .main import _tracking_status_label
             label = _tracking_status_label(next_state)
+            c.execute(f'SELECT title FROM listings WHERE listing_id={p}', (listing_id,))
+            listing = c.fetchone()
+            c.execute(f'SELECT username FROM user_profiles WHERE owner_subject={p}', (sender,))
+            profile = c.fetchone()
+            body = tracking_body(listing[0] if listing else None, profile[0] if profile else None, next_state)
             recipients = []
             for owner in sorted({sender, recipient} - {None, ''}):
                 recipients.append({'owner_subject': owner, 'channels': ['push', 'email'], 'notification': {
                     'owner_subject': owner, 'actor_subject': sender, 'type': 'shipping-tracking',
-                    'title': 'Shipment ' + label.lower(), 'body': f'{carrier or "Carrier"} tracking {number or "is"}: {label}.',
+                    'title': 'Shipment ' + label.lower(), 'body': body,
                     'entity_id': offer, 'action_tab': 'inbox'}})
             payload = {'kind': 'tracking', 'shipment_id': shipment_id, 'status_label': label,
                 'offer_id': offer, 'tracking_number': number, 'carrier': carrier, 'service_level': service,

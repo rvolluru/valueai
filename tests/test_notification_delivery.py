@@ -308,3 +308,38 @@ def test_fresh_late_carrier_event_uses_ingest_time_for_the_foreground_cursor(flo
     assert delivery.parse(notices[0]['created_at']) >= now
     delivery.drain(db,settings,only_event=key)
     assert len(calls)==4
+
+
+@pytest.mark.parametrize('reverse',[False,True])
+def test_tracking_notice_uses_outbound_item_and_sender_username(flow,monkeypatch,reverse):
+    calls=capture(flow,monkeypatch)
+    _,db,settings,_,_=flow
+    leg=shipment(flow)
+    now=datetime.now(timezone.utc).isoformat()
+    for listing,owner,title,username in [('listing1','sender','Prada Broccato Top Handle Bag','pradalover'),('listing2','recipient','Cassandre Wallet on Chain','woclover')]:
+        db.execute("INSERT INTO listings (listing_id,owner_subject,title,mode,category,brand,condition,estimated_value,city,wants,tags_json,created_at,updated_at) VALUES (?,?,?,'trade','bags','Brand','Good',100,'City','','[]',?,?)",(listing,owner,title,now,now))
+        db.execute("INSERT INTO user_profiles(owner_subject,username,created_at,updated_at) VALUES (?,?,?,?)",(owner,username,now,now))
+    if reverse:
+        db.execute("UPDATE trade_shipments SET from_subject='recipient',to_subject='sender',from_listing_id='listing2',to_listing_id='listing1' WHERE shipment_id=?",(leg['shipment_id'],))
+    db.commit()
+    key=delivery.transition(db,leg['shipment_id'],snapshot('delivered'))
+    delivery.drain(db,settings,only_event=key)
+    expected='Cassandre Wallet on Chain from @woclover is delivered.' if reverse else 'Prada Broccato Top Handle Bag from @pradalover is delivered.'
+    notices=db.fetchall("SELECT body FROM user_notifications WHERE type='shipping-tracking'")
+    assert len(notices)==2 and all(row[0]==expected for row in notices)
+    pushes=[kw['notification'] for kind,kw in calls if kind=='push']
+    assert len(pushes)==2 and all(x['body']==expected for x in pushes)
+    assert all(x['title']=='Shipment delivered' and x['entity_id']=='trade' for x in pushes)
+    delivery.drain(db,settings,only_event=key)
+    assert len([x for x in calls if x[0]=='push'])==2
+
+
+@pytest.mark.parametrize('status,phrase',[('shipped','is in transit'),('out_for_delivery','is out for delivery'),('delivered','is delivered'),('returned','has been returned'),('exception','has a delivery issue')])
+def test_tracking_notice_status_grammar(status,phrase):
+    assert delivery.tracking_body('Item','@member',status)==f'Item from @member {phrase}.'
+
+
+def test_tracking_notice_fallbacks_and_length():
+    assert delivery.tracking_body(None,None,'delivered')=='An item from the sender is delivered.'
+    body=delivery.tracking_body('A'*1000,'member','delivered')
+    assert len(body)<220 and '… from @member is delivered.' in body
