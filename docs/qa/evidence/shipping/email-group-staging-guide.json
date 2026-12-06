@@ -1,0 +1,10 @@
+{
+  "environment": "staging",
+  "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261205-email-groups-guide",
+  "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:33",
+  "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:34",
+  "health": 200,
+  "auth": 401,
+  "guide_sha256": "e518fc43859a505dd3c1c4246e02fbe030278c1549e0e1a5d2643d5e59275682",
+  "workers_unchanged": true
+}

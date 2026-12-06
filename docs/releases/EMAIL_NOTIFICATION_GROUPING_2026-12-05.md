@@ -15,3 +15,5 @@ Migration 0023 completed in both environments. Runtime rollout: staging API 33 /
 Both environments accepted a two-item grouped HTML/text email through the SES simulator. Both database audits reported zero pre-cutover deliveries eligible/sent and zero duplicate accepted delivery keys. The SES SDK total-attempt setting remains one. Exact served JavaScript and CSS hashes matched the release images. No real-user email was sent by the simulator checks.
 
 The grouped preview is `docs/qa/evidence/shipping/grouped-ready-to-ship-preview.html`. Structured rollout, simulator/audit and asset evidence is in the adjacent `email-group-*` evidence files. The guide publication uses an API-only documentation image over this verified runtime; workers remain unchanged.
+
+Final guide rollout: staging API 34 / production API 214, both stable with health 200 and protected routes 401. Workers remain staging 23 / production 80. Post-restart read-only audits again showed zero historical eligible/sent deliveries and zero duplicate accepted delivery keys; delivery counts remained unchanged. Local API health returned 200.
