@@ -1,0 +1,38 @@
+[
+  {
+    "ses_sdk_total_attempts": 1
+  },
+  {
+    "delivery_states": [
+      {
+        "state": "sent",
+        "channel": "email",
+        "count": 17
+      },
+      {
+        "state": "suppressed",
+        "channel": "email",
+        "count": 17
+      },
+      {
+        "state": "suppressed",
+        "channel": "push",
+        "count": 68
+      }
+    ],
+    "pre_cutover_events_eligible_or_sent": 0,
+    "duplicate_accepted_delivery_keys": 0
+  },
+  {
+    "email_group_migration": true
+  },
+  {
+    "grouped_email_ses_simulator": "sent_ses",
+    "item_count": 2
+  },
+  {
+    "public_logo_status": 200,
+    "logo_sha256": "3b83de37583ed16de5e201a7ce9746477fe4ba1022da9ca52d284fd4113d2e20",
+    "email_logo_and_links_rendered": true
+  }
+]

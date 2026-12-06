@@ -1,0 +1,33 @@
+{
+  "environment": "prod",
+  "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:release-20261206-email-links",
+  "previous": {
+    "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:214",
+    "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:80"
+  },
+  "deployed": {
+    "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:215",
+    "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:81"
+  },
+  "image_digests": [
+    "sha256:ee86dbeb11b38d3e7eaea71303e8f658b1890f901cd5fd4636ae79a7ad824c79",
+    "sha256:ee86dbeb11b38d3e7eaea71303e8f658b1890f901cd5fd4636ae79a7ad824c79"
+  ],
+  "health": 200,
+  "authenticated_routes_require_login": true,
+  "background_tracking_owner": "analysis-worker",
+  "auto_track": true,
+  "runtime_credentials_preserved": true,
+  "services": [
+    {
+      "name": "valueai-mvp-api",
+      "running": 2,
+      "desired": 2
+    },
+    {
+      "name": "valueai-mvp-analysis-worker",
+      "running": 2,
+      "desired": 2
+    }
+  ]
+}
