@@ -1,0 +1,33 @@
+[
+  {
+    "ses_sdk_total_attempts": 1
+  },
+  {
+    "delivery_states": [
+      {
+        "state": "sent",
+        "channel": "email",
+        "count": 17
+      },
+      {
+        "state": "suppressed",
+        "channel": "email",
+        "count": 17
+      },
+      {
+        "state": "suppressed",
+        "channel": "push",
+        "count": 68
+      }
+    ],
+    "pre_cutover_events_eligible_or_sent": 0,
+    "duplicate_accepted_delivery_keys": 0
+  },
+  {
+    "email_group_migration": true
+  },
+  {
+    "grouped_email_ses_simulator": "sent_ses",
+    "item_count": 2
+  }
+]

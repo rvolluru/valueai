@@ -1,0 +1,32 @@
+{
+  "environment": "staging",
+  "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261205-email-groups",
+  "previous": {
+    "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:32",
+    "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:22"
+  },
+  "deployed": {
+    "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:33",
+    "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:23"
+  },
+  "image_digests": [
+    "sha256:271c2d5d0bb3fa60de2df907e8708b15cdcad3f6e9036e7b9dc6c872a1f44e39"
+  ],
+  "health": 200,
+  "authenticated_routes_require_login": true,
+  "background_tracking_owner": "analysis-worker",
+  "auto_track": true,
+  "runtime_credentials_preserved": true,
+  "services": [
+    {
+      "name": "valueai-staging-api",
+      "running": 1,
+      "desired": 1
+    },
+    {
+      "name": "valueai-staging-analysis-worker",
+      "running": 1,
+      "desired": 1
+    }
+  ]
+}

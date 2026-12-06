@@ -58,3 +58,10 @@ inside both environments, and simulator sends were accepted. Health/authenticati
 and exact served web asset checks passed. The standalone guide was published on December 5 as a documentation-only image
 layer (staging API 32, production API 212); final revisions are recorded in the release
 record `docs/releases/NOTIFICATION_DELIVERY_2026-12-04.md`.
+
+
+## Grouped email extension — December 5, 2026
+
+Shipping mail now uses a durable parent delivery (`email_batch`) with frozen membership; child deliveries remain individually audited in `batched` until the shared send resolves. Account/category guards prevent worker replicas from forming competing summaries. Labels and due reminders share `ready_to_ship`; tracking phases remain separate. A five-minute collection delay dispatches on the next 15-minute pass, with up to 100 shipments per email. Current identity/status and original expiry are revalidated on each attempt. A rejection retries the frozen group; unknown acceptance holds all members without regrouping. In-app/push behavior is unchanged.
+
+Validation included the complete 1,046-test backend suite, nine focused grouping/provider tests, and an eight-connection PostgreSQL race producing one email containing eight shipments. Both deployed environments accepted two-item SES simulator messages with SDK total attempts=1; replay/duplicate audits remained zero. Migration 0023 is additive and preserves the original cutover. See `docs/releases/EMAIL_NOTIFICATION_GROUPING_2026-12-05.md` for current rollout revisions and evidence. Operators should inspect both `email_batch` parent and `email` child attempts; never reset an uncertain batch or its children to pending as a deployment action.
