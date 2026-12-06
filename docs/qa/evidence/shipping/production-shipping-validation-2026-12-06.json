@@ -93,7 +93,8 @@
   "provider_transaction_matches": 0,
   "provider_recent_transactions_examined": 0,
   "local_purchase_transaction_ids_available": false,
-  "device_and_inbox_receipt_confirmed_by_user": false,
+  "device_and_inbox_receipt_confirmed_by_user": true,
   "labels_and_tracking_numbers_preserved": true,
-  "runtime_deployment_changed": false
+  "runtime_deployment_changed": false,
+  "receipt_confirmation_scope": "User-supplied iOS push and grouped email screenshots for one participant account; other account and link clicks unconfirmed"
 }

@@ -1,0 +1,39 @@
+[
+  {
+    "ses_sdk_total_attempts": 1
+  },
+  {
+    "delivery_states": [
+      {
+        "state": "sent",
+        "channel": "email",
+        "count": 34
+      },
+      {
+        "state": "suppressed",
+        "channel": "email",
+        "count": 17
+      },
+      {
+        "state": "suppressed",
+        "channel": "push",
+        "count": 68
+      },
+      {
+        "state": "sent",
+        "channel": "email_batch",
+        "count": 4
+      }
+    ],
+    "pre_cutover_events_eligible_or_sent": 0,
+    "duplicate_accepted_delivery_keys": 0
+  },
+  {
+    "email_group_migration": true
+  },
+  {
+    "item_username_alert_copy_verified": true,
+    "example": "Prada Bag from @member is delivered.",
+    "real_pushes_sent_by_probe": false
+  }
+]
