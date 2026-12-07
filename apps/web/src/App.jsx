@@ -1,3 +1,5 @@
+import {loadTradeDetails} from '../../../packages/app-client/src/tradeDetails.mjs';
+import TradeDetails from './components/TradeDetails';
 import { notificationCursor } from '../../../packages/app-client/src/notificationCursor.mjs';
 import MarketplaceGuidance from './components/MarketplaceGuidance';
 import ProfileSizeSelect from './components/ProfileSizeSelect';
@@ -60,7 +62,7 @@ const CLERK_ENABLED = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY)
 const LISTING_AGENT_ENABLED = import.meta.env.VITE_LISTING_AGENT_ENABLED === 'true'
 const CONVERSATION_PILOT_ENABLED = import.meta.env.VITE_ASSISTANT_CONVERSATIONS_ENABLED === 'true'
 const IS_PROD = Boolean(import.meta.env.PROD)
-const VALID_TABS = new Set(['market', 'portfolio', 'closet_matches', 'inbox', 'sender_items', 'profile', 'profile_setup', 'admin', 'trade', 'edit_listing', 'review_listing', 'notifications', 'assistant'])
+const VALID_TABS = new Set(['market', 'portfolio', 'closet_matches', 'inbox', 'trade_details', 'sender_items', 'profile', 'profile_setup', 'admin', 'trade', 'edit_listing', 'review_listing', 'notifications', 'assistant'])
 const TEMP_SHOW_PROFILE_QUESTIONNAIRE_ON_LOGIN = false
 const LISTINGS_PAGE_SIZE = 24
 
@@ -3063,6 +3065,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [tradeOfferError, setTradeOfferError] = useState('')
   const [tradeOfferBusy, setTradeOfferBusy] = useState(false)
   const [tradeDetailListing, setTradeDetailListing] = useState(null)
+  const [tradeDetails, setTradeDetails] = useState({loading:true})
+  const [tradeDetailsRetry, setTradeDetailsRetry] = useState(0)
   const [tradeDetailImageIndex, setTradeDetailImageIndex] = useState(0)
   const [zoomedListingImage, setZoomedListingImage] = useState(null)
   const [zoomedListingImageScale, setZoomedListingImageScale] = useState(1)
@@ -5859,6 +5863,24 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     }
   }
 
+  useEffect(() => {
+    if(activeTab!=='trade_details')return
+    const offerId=new URLSearchParams(window.location.search).get('offer')||''
+    let cancelled=false
+    setTradeDetails({id:offerId,loading:true})
+    ;(async()=>{
+      try{
+        const bearerToken=clerkEnabled&&getBearerToken?await getBearerToken():null
+        const details=await loadTradeDetails({offerId,
+          fetchOffer:id=>fetchIncomingOffersRemote({apiBaseUrl,apiKey:clerkEnabled?'':apiKey.trim(),bearerToken,status:'all',limit:200,offerId:id}),
+          fetchShipments:id=>fetchShippingLabelsRemote({apiBaseUrl,apiKey:clerkEnabled?'':apiKey.trim(),bearerToken,offerId:id})})
+        if(!cancelled)setTradeDetails({id:offerId,loading:false,...details})
+      }catch(error){if(!cancelled)setTradeDetails({id:offerId,loading:false,error:error.message||'Unable to refresh trade information.'})}
+    })()
+    window.scrollTo(0,0)
+    return()=>{cancelled=true}
+  },[activeTab,routeRevision,tradeDetailsRetry,apiBaseUrl,apiKey,clerkEnabled,getBearerToken])
+
   async function loadProposalCandidates(offerId, openPage = true) {
     setProposalBrowserOfferId(offerId)
     setProposalBrowserError('')
@@ -8532,6 +8554,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
             </section>
           )}
 
+          {activeTab === 'trade_details' && <TradeDetails details={tradeDetails.id===(new URLSearchParams(window.location.search).get('offer')||'')?tradeDetails:{loading:true}} onBack={()=>navigateBack('inbox')} onRetry={()=>setTradeDetailsRetry(value=>value+1)} onListing={openTradeDetailListing} onLabel={openShippingLabel} />}
           {activeTab === 'inbox' && (
             <section className="panel">
 	              <div className="panel-header">
@@ -8594,9 +8617,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                               ? (isSender ? `You requested ${offer.target_listing?.title || 'an item'}` : `${offerParticipantName(offer, 'from')} wants your ${offer.target_listing?.title || 'item'}`)
                               : offer.status === 'proposed'
                                 ? (isSender ? `${offerParticipantName(offer, 'to')} selected an exchange item` : 'You selected an exchange item')
-                                : `${offer.target_listing?.title || 'Requested item'} ↔ ${offer.offered_listing?.title || 'Exchange item'}`}
+                                : `${offer.target_listing?.title || 'Requested item'} ↔ ${offeredChoices.find(item=>listingRecordId(item)===selectedOfferedListingId)?.title || offer.offered_listing?.title || 'Exchange item'}`}
                           </h3>
                           <p className="inbox-editorial-subtitle">{offer.target_listing?.brand || 'Unknown brand'} · Size {listingDisplaySize(offer.target_listing)} · {displayConditionLabel(offer.target_listing?.condition)} · Est. {money(offer.target_listing?.estimated_value)}</p>
+                          <div className="button-row inbox-editorial-actions"><button type="button" className="ghost small" onClick={()=>navigateToRoute('trade_details',`${tabHref('trade_details')}&offer=${encodeURIComponent(offer.offer_id)}`)}>View trade details</button></div>
                           {['requested', 'pending'].includes(String(offer.status || '').toLowerCase()) && !isSender ? (
                             <div className="button-row inbox-editorial-actions">
                               <button className="primary" type="button" onClick={() => loadProposalCandidates(offer.offer_id)} disabled={Boolean(offerActionBusy)}>

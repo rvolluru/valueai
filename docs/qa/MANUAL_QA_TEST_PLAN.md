@@ -1253,3 +1253,20 @@ Automated selector checks cover the five brands and unsupported coats at 390px a
 - How matching works is beside the heading; check keyboard/touch access and readable expanded help at narrow widths.
 - Empty-state text remains accurate after dismissing suggestions. Verify no duplicate guidance panels.
 - Local isolated browser checks at 390px/1280px cover default states, actions, session dismissal and horizontal overflow. Screenshots in `output/qa/market-guidance/`; mobile device acceptance remains separate from compilation.
+
+### Web trade details (local; not deployed, December 6, 2026)
+
+- In Trades, every requested/proposed/accepted/closed card has View trade details.
+  A delivered trade remains inspectable; accessing details must not purchase a label.
+- Open details and verify You give/You receive from both participants' perspectives,
+  including the selected exchange item when the original offer contained multiple items.
+  Unselected multiple choices must not be presented as an agreed exchange.
+- Verify participants, status, request/update dates, acceptance flags, message and
+  reference; expand each listing using View listing details.
+- Verify current progress for both legs and authorized tracking/label information.
+  Do not expose the other participant's private label through this view.
+- Reload the direct trade-details URL: fetch fresh data. Simulate a failed trade GET:
+  show error/Retry without the previously loaded record. Retry restores fresh data.
+- Simulate shipping-only failure: show its error while retaining the freshly fetched
+  trade. Retry refetches both; Back returns to Trades. Check keyboard and 390px layout.
+- Evidence and implementation status: `docs/qa/bugs/WEB-TRADE-DETAILS-2026-12-06.md`.
