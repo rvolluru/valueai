@@ -1,6 +1,7 @@
 # Web Trades cards lack a full trade-details entry point
 
-Status: fixed locally, not deployed. Reported December 6, 2026.
+Status: deployed and verified in staging and production, December 6, 2026.
+Application source: `efcee3d`.
 
 The Trades inbox exposed listing-photo details and shipping labels, but no single
 screen for the complete exchange, especially for accepted/delivered trades. The
@@ -27,4 +28,8 @@ Validation:
   browser reload, Back and horizontal overflow. Mock APIs only; no real changes.
 - Screenshots: `output/qa/web-trade-details/details-390.png` and
   `output/qa/web-trade-details/details-1280.png`.
-- Production/staging acceptance remains pending deployment.
+- Staging API revision 39 and production API revision 218 reached steady state.
+  Health returned 200, the protected exact-trade API returned 401 without sign-in,
+  and served JS/CSS matched their release-image bytes. Existing runtime settings,
+  secret references and worker definitions were retained.
+- Rollout evidence: `docs/releases/evidence/web-trade-details/`.

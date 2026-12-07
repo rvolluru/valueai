@@ -1254,7 +1254,7 @@ Automated selector checks cover the five brands and unsupported coats at 390px a
 - Empty-state text remains accurate after dismissing suggestions. Verify no duplicate guidance panels.
 - Local isolated browser checks at 390px/1280px cover default states, actions, session dismissal and horizontal overflow. Screenshots in `output/qa/market-guidance/`; mobile device acceptance remains separate from compilation.
 
-### Web trade details (local; not deployed, December 6, 2026)
+### Web trade details (deployed to staging and production, December 6, 2026)
 
 - In Trades, every requested/proposed/accepted/closed card has View trade details.
   A delivered trade remains inspectable; accessing details must not purchase a label.
