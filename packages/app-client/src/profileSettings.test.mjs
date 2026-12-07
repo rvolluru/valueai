@@ -27,3 +27,10 @@ test('invitation components are not part of section-save or dirty-field mappings
  const draft={invitation_code:'CHANGED',trial:{plan:'free'},first_name:'A'};
  const result=sectionSavePayload({first_name:'B'},draft,'account');assert.equal(result.invitation_code,undefined);assert.equal(result.trial,undefined);
 });
+import {withProfileGender} from './profileSettings.mjs';
+test('gender changes preserve every shopping preference and do not mutate the original profile',()=>{
+ const original={gender:'female',dresses_size:['8','12'],tops_size:['M'],bottoms_size:['8'],shoes_size:['US 8'],category_preferences:['Dresses','Handbags'],style_descriptors:['Classic'],jouft_goals:['Refresh My Closet']};
+ for(const gender of ['male','female','other','']){
+  const changed=withProfileGender(original,gender);assert.deepEqual(changed,{...original,gender});assert.equal(changed.dresses_size,original.dresses_size);assert.equal(changed.category_preferences,original.category_preferences);assert.equal(original.gender,'female');
+ }
+});

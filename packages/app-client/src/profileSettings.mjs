@@ -25,3 +25,6 @@ export function sectionSnapshot(profile,addresses,section) {
 }
 export const PROFILE_APPAREL_SIZES=['XXS','XS','S','M','L','XL','XXL','XXXL','00','0','2','4','6','8','10','12','14','16','18','20','22','24'];
 export const PROFILE_SHOE_SIZES=Array.from({length:19},(_,i)=>`US ${5+i*.5}`);
+
+// Identity edits must not implicitly edit shopping preferences.
+export function withProfileGender(profile, gender) { return {...profile, gender}; }

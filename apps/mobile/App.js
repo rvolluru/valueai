@@ -2,7 +2,7 @@ import { notificationCursor } from '../../packages/app-client/src/notificationCu
 import * as NotificationCursorStore from 'expo-secure-store';
 import MarketplaceGuidance from './src/components/MarketplaceGuidance';
 import ProfileSizeSelect from './src/components/ProfileSizeSelect';
-import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload } from '../../packages/app-client/src/profileSettings.mjs';
+import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload, withProfileGender } from '../../packages/app-client/src/profileSettings.mjs';
 import ActivityBanner from './src/components/ActivityBanner';
 import { enqueueActivityBanner, dismissActivityBanner } from '../../packages/app-client/src/activityBanners.mjs';
 import { MATCHING_EXPLANATION, marketplaceEmptyMessage } from '../../packages/app-client/src/marketplaceGuidance.mjs';
@@ -1677,9 +1677,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     : '';
   const profileApparelSizeOptions = PROFILE_APPAREL_SIZES;
   const profileShoeSizeOptions = PROFILE_SHOE_SIZES;
-	  const profileCategoryOptions = normalizedProfileGender === 'male'
-	    ? PROFILE_CATEGORY_OPTIONS
-	    : PROFILE_CATEGORY_OPTIONS;
+	  const profileCategoryOptions = PROFILE_CATEGORY_OPTIONS;
 	
 	  useEffect(() => {
 	    if (!isListingDetailOpen) return;
@@ -2483,7 +2481,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
 
   function updateProfileStyleField(field, value) {
     setProfileSaveMsg('');
-    setProfileQuiz((prev) => ({ ...(prev || {}), [field]: value }));
+    setProfileQuiz(prev => field === 'gender' ? withProfileGender(prev, value) : ({ ...(prev || {}), [field]: value }));
   }
 
   function toggleProfileStyleMulti(field, value) {

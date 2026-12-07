@@ -1270,3 +1270,28 @@ Automated selector checks cover the five brands and unsupported coats at 390px a
 - Simulate shipping-only failure: show its error while retaining the freshly fetched
   trade. Retry refetches both; Back returns to Trades. Check keyboard and 390px layout.
 - Evidence and implementation status: `docs/qa/bugs/WEB-TRADE-DETAILS-2026-12-06.md`.
+
+### Subscription failure feedback (local; not deployed, December 7, 2026)
+
+- Select a paid plan, annual billing and a non-default test payment method. Use a
+  mocked/sandbox decline: remain in Subscription; retain plan, billing cycle and card.
+- Error appears beside Payment Methods, receives focus and explains retry. The
+  payment selector references the error; no blank Payments section appears.
+- Refresh payment-method data after a failure: the activation error remains visible.
+  Start a new attempt: clear the previous activation error without resetting selections.
+- Missing-card attempt shows Add a payment method in that same location and makes no
+  activation request. Cancel confirmation: no activation request or settings change.
+- Repeat at narrow width and keyboard-only. Evidence:
+  `docs/qa/bugs/WEB-SUBSCRIPTION-2026-12-07.md`.
+
+
+### Gender-independent shopping preferences (local; not deployed, December 7, 2026)
+
+- Start with Dresses selected, dress sizes 8/12 and other saved size/style/goal values.
+- In web Profile and mobile Style, switch Female → Male → Other → Female. Every
+  shopping selection remains intact. Save/reload after each change and verify values.
+- In web onboarding, choose Male in the identity step, then advance: Dresses and dress
+  sizes remain visible and selected. No category or size set is filtered by gender.
+- Clearing sizes or deselecting Dresses explicitly remains possible and saves normally.
+- Regression coverage: shared field-only gender update and API save/reload tests.
+  No real user profile was changed by automated checks.

@@ -1,5 +1,14 @@
 # Jouft listing analysis: complete process
 
+Gender-independent shopping preferences — December 7, 2026 (**implemented locally;
+not deployed**). Web onboarding now always displays dress-size controls, including
+for Male profiles. Web onboarding/Profile and native Profile gender edits share a
+field-only update helper: changing gender does not clear sizes, categories, style
+selections or goals. Available shopping categories and size options do not depend
+on profile gender. Existing preferences continue through the normal profile save
+and reload APIs; explicit user size/category edits are still honored. No listing
+analysis, garment-gender inference, matching tolerance or publication rules change.
+
 Staging notification isolation — December 6, 2026 (**deployed in staging; API and worker delivery canaries verified**).
 Application SES/SMTP email delivery, including listing-publication, shipping, billing,
 support, match-feed and access-request notifications, redirects staging recipients

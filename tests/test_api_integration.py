@@ -5147,3 +5147,22 @@ def test_marketplace_guidance_is_authenticated_and_does_not_expose_inventory():
     result = client.get('/v1/marketplace/guidance', headers=headers).json()
     assert result['reasons'][0]['code'] == 'review'
     assert 'items' not in result and 'owner_subject' not in str(result)
+
+
+def test_gender_change_preserves_dress_sizes_and_categories_after_reload():
+    client = _build_client()
+    headers = {'x-api-key': 'test-key'}
+    profile = {'username': 'qa_gender_preferences', 'first_name': 'QA', 'last_name': 'Member',
+               'email': 'qa@example.com', 'birthday': '1990-01-01', 'gender': 'female',
+               'tops_size': 'M', 'dresses_size': '8, 12', 'bottoms_size': '8', 'shoes_size': 'US 8',
+               'category_preferences': ['Dresses', 'Handbags'], 'style_descriptors': ['Classic'],
+               'jouft_goals': ['Refresh My Closet'], 'subscription_plan': 'free'}
+    for gender in ['female', 'male', 'other', 'female']:
+        saved = client.put('/v1/me/profile-quiz', headers=headers, json={**profile, 'gender': gender})
+        assert saved.status_code == 200, saved.text
+        reloaded = client.get('/v1/me/profile-quiz', headers=headers).json()
+        assert reloaded['gender'] == gender
+        assert reloaded['dresses_size'] == profile['dresses_size']
+        assert reloaded['category_preferences'] == profile['category_preferences']
+        for field in ['tops_size', 'bottoms_size', 'shoes_size', 'style_descriptors', 'jouft_goals']:
+            assert reloaded[field] == profile[field]

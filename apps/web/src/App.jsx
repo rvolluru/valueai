@@ -3,7 +3,7 @@ import TradeDetails from './components/TradeDetails';
 import { notificationCursor } from '../../../packages/app-client/src/notificationCursor.mjs';
 import MarketplaceGuidance from './components/MarketplaceGuidance';
 import ProfileSizeSelect from './components/ProfileSizeSelect';
-import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload } from '../../../packages/app-client/src/profileSettings.mjs';
+import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload, withProfileGender } from '../../../packages/app-client/src/profileSettings.mjs';
 import ActivityBanner from './components/ActivityBanner';
 import { enqueueActivityBanner, dismissActivityBanner } from '../../../packages/app-client/src/activityBanners.mjs';
 import { MATCHING_EXPLANATION, marketplaceEmptyMessage } from '../../../packages/app-client/src/marketplaceGuidance.mjs';
@@ -3018,6 +3018,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [paymentBusy, setPaymentBusy] = useState(false)
   const [paymentSyncBusy, setPaymentSyncBusy] = useState(false)
   const [paymentLoadError, setPaymentLoadError] = useState('')
+  const [subscriptionError, setSubscriptionError] = useState('')
+  const subscriptionErrorRef = useRef(null)
+
   const [paymentActionMsg, setPaymentActionMsg] = useState('')
   const [paymentDeleteBusyId, setPaymentDeleteBusyId] = useState('')
   const [selectedSubscriptionPaymentMethodId, setSelectedSubscriptionPaymentMethodId] = useState('')
@@ -3079,6 +3082,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [closetSearchLoading, setClosetSearchLoading] = useState(false)
   const [closetSearchError, setClosetSearchError] = useState('')
   const [profileSection, setProfileSection] = useState(() => { const params = new URLSearchParams(window.location.search); return ['invitation', 'trial_session_id', 'trial_canceled'].some(key => params.has(key)) ? 'subscription' : TEMP_SHOW_PROFILE_QUESTIONNAIRE_ON_LOGIN ? 'style' : 'general' })
+  useEffect(() => {
+    if (!subscriptionError || profileSection !== 'subscription') return
+    subscriptionErrorRef.current?.focus({preventScroll:true})
+    subscriptionErrorRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'})
+  }, [subscriptionError, profileSection])
   const [shippingLabelsByOffer, setShippingLabelsByOffer] = useState({})
   const [offerReceiveAddressById, setOfferReceiveAddressById] = useState({})
   const [shippingQuoteByOffer, setShippingQuoteByOffer] = useState({})
@@ -3876,9 +3884,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     : ''
   const profileApparelSizeOptions = PROFILE_APPAREL_SIZES
   const profileShoeSizeOptions = PROFILE_SHOE_SIZES
-  const profileCategoryOptions = normalizedProfileGender === 'male'
-    ? PROFILE_CATEGORY_OPTIONS
-    : PROFILE_CATEGORY_OPTIONS
+  const profileCategoryOptions = PROFILE_CATEGORY_OPTIONS
   const selectedSubscriptionPlanId = normalizeSelectableSubscriptionPlanId(profileQuiz.subscription_plan)
   const selectedSubscriptionPlan = SUBSCRIPTION_PLANS.find((plan) => plan.id === selectedSubscriptionPlanId) || SUBSCRIPTION_PLANS[0]
   const selectedSubscriptionPlanIsPaid = Number(selectedSubscriptionPlan?.monthlyPrice || 0) > 0
@@ -4229,6 +4235,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   }
 
   async function activateSelectedSubscription() {
+    setSubscriptionError('')
     const selectedPlan = SUBSCRIPTION_PLANS.find((plan) => plan.id === selectedSubscriptionPlanId) || SUBSCRIPTION_PLANS[0]
     if (!selectedPlan) {
       setProfileSaveMsg('Select a subscription plan.')
@@ -4242,6 +4249,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       || paymentMethods[0]
 
     if (amount > 0 && !selectedPaymentMethod) {
+      setSubscriptionError('Add a payment method before activating your subscription.')
       setProfileSaveMsg('Add a payment method before activating your subscription.')
       return null
     }
@@ -7187,10 +7195,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         onChange={(e) => {
                           profileSetupDirtyRef.current = true
                           const nextGender = e.target.value
-                          setProfileQuiz((p) => ({
-                            ...p,
-                            gender: nextGender,
-                          }))
+                          setProfileQuiz(p => withProfileGender(p, nextGender))
                         }}
                       >
                         <option value="">Select gender</option>
@@ -7254,7 +7259,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       })}
                     </div>
                   </div>
-                  {normalizedProfileGender !== 'male' && (
+                  {(
                     <div>
                       <span className="tiny-note">Dresses Size</span>
                       <div className="tag-row">
@@ -7649,10 +7654,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                             value={profileQuiz.gender || ''}
                             onChange={(e) => {
                               const nextGender = e.target.value
-                              setProfileQuiz((p) => ({
-                                ...p,
-                                gender: nextGender,
-                              }))
+                              setProfileQuiz(p => withProfileGender(p, nextGender))
                             }}
                           >
                             <option value="">Select gender</option>
@@ -7808,6 +7810,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           <label>
                             <span>Payment method for this subscription</span>
                             <select
+                              aria-invalid={Boolean(subscriptionError)}
+                              aria-describedby={subscriptionError ? 'subscription-payment-error' : undefined}
                               value={selectedSubscriptionPaymentMethodId}
                               onChange={(e) => {
                                 setSubscriptionSelectionDirty(true)
@@ -7831,6 +7835,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         <span className="tiny-note">Free plan selected. No payment method is required.</span>
                       )}
                       <div style={{ marginTop: 14 }}>
+                        {subscriptionError && <div id="subscription-payment-error" ref={subscriptionErrorRef} role="alert" tabIndex={-1} className="subscription-payment-error"><strong>Subscription could not be activated</strong><p>{subscriptionError}</p><p>Your selections are unchanged. Review your payment details and try again.</p></div>}
                         <p className="eyebrow" style={{ marginBottom: 8 }}>Payment Methods ({paymentMethods.length})</p>
                         <span className="tiny-note">Payments are fully managed by Stripe. No raw card data is collected or stored by this app.</span>
                         <div className="button-row" style={{ marginBottom: 8 }}>
@@ -8082,7 +8087,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     } catch (err) {
                       if (profileSection === 'subscription') {
                         setProfileSection('subscription')
-                        setPaymentLoadError(err.message || 'Payment was not processed. Please update your payment details.')
+                        setSubscriptionError(err.message || 'Payment was not processed. Please update your payment details.')
                       }
                       setProfileSaveMsg(err.message || 'Failed to save profile.')
                     } finally { setProfileSaving(false) }

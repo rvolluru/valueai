@@ -5856,3 +5856,7 @@ button.closet-match-count:focus-visible { outline: 2px solid #5a121b; outline-of
 .trade-details-message { white-space:pre-wrap; overflow-wrap:anywhere; }
 .trade-details-shipment { margin:12px 0; overflow-wrap:anywhere; }
 @media(max-width:650px){ .trade-details-items,.trade-details-facts { grid-template-columns:minmax(0,1fr); } }
+
+.subscription-payment-error { border-left:3px solid #b42318; background:#fff1ef; color:#8a1c13; padding:12px 16px; margin:0 0 14px; }
+.subscription-payment-error p { margin:6px 0 0; line-height:1.5; }
+.subscription-payment-error:focus-visible { outline:2px solid #b42318; outline-offset:3px; }
