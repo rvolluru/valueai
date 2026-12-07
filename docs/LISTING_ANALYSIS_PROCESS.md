@@ -1,7 +1,8 @@
 # Jouft listing analysis: complete process
 
-Gender-independent shopping preferences — December 7, 2026 (**implemented locally;
-not deployed**). Web onboarding now always displays dress-size controls, including
+Gender-independent shopping preferences — December 7, 2026 (**committed;
+web changes not deployed; native release status in
+`docs/releases/MOBILE_2026-12-07.md`**). Web onboarding now always displays dress-size controls, including
 for Male profiles. Web onboarding/Profile and native Profile gender edits share a
 field-only update helper: changing gender does not clear sizes, categories, style
 selections or goals. Available shopping categories and size options do not depend

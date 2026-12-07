@@ -1,0 +1,101 @@
+{
+  "source": "e6242a4b904d083099860c2f66f6522ba3a816e4",
+  "builds": [
+    {
+      "id": "fa6a23d2-531f-48c2-af59-27bb54e0a35e",
+      "status": "FINISHED",
+      "platform": "IOS",
+      "buildProfile": "staging",
+      "appVersion": "0.1.0",
+      "appBuildVersion": "72",
+      "gitCommitHash": "e6242a4b904d083099860c2f66f6522ba3a816e4",
+      "artifact_url": "https://expo.dev/artifacts/eas/u34manVDzWyROvF5T712jaKM10Co0DwTU3GzO-59jVc.ipa"
+    },
+    {
+      "id": "bf5a578b-3f44-48bc-bc2c-67a6e65e2cc3",
+      "status": "FINISHED",
+      "platform": "ANDROID",
+      "buildProfile": "staging",
+      "appVersion": "0.1.0",
+      "appBuildVersion": "6",
+      "gitCommitHash": "e6242a4b904d083099860c2f66f6522ba3a816e4",
+      "artifact_url": "https://expo.dev/artifacts/eas/fY94A7EQEfRcOFiioaaidgCVRJKrloh-yG1rThGIyrU.apk"
+    },
+    {
+      "id": "9ff1f5f2-457d-4a84-973d-8421f71ebf28",
+      "status": "FINISHED",
+      "platform": "IOS",
+      "buildProfile": "production",
+      "appVersion": "1.0.0",
+      "appBuildVersion": "6",
+      "gitCommitHash": "e6242a4b904d083099860c2f66f6522ba3a816e4",
+      "artifact_url": "https://expo.dev/artifacts/eas/jOxUoNCdnio6l9LtEnhHCGa91YQKcYbawJarMDP8a38.ipa"
+    },
+    {
+      "id": "3785dce7-e931-41bb-99ce-b9ea1d086dc3",
+      "status": "FINISHED",
+      "platform": "ANDROID",
+      "buildProfile": "production",
+      "appVersion": "1.0.0",
+      "appBuildVersion": "15",
+      "gitCommitHash": "e6242a4b904d083099860c2f66f6522ba3a816e4",
+      "artifact_url": "https://expo.dev/artifacts/eas/hNpmeiidf-xJ6AqZWwLJvBxkcNE_dhA9Dc6c-CoSYgw.apk"
+    }
+  ],
+  "verification": [
+    {
+      "environment": "staging",
+      "id": "fa6a23d2-531f-48c2-af59-27bb54e0a35e",
+      "bundle_id": "com.jouft.app.dev",
+      "version": "0.1.0",
+      "build": "72",
+      "api": "https://staging.jouft.com",
+      "sha256": "b138b451f53dc8c1fdb887b5f2bfd6b06b229ef36e54262671e41a039959e218"
+    },
+    {
+      "environment": "production",
+      "id": "9ff1f5f2-457d-4a84-973d-8421f71ebf28",
+      "bundle_id": "com.jouft.app",
+      "version": "1.0.0",
+      "build": "6",
+      "api": "https://api.jouft.com",
+      "sha256": "233d506fc81aeeba219801963aae2c75b40b6b2d6977cd81fa9eaf853836b29b"
+    },
+    {
+      "environment": "staging",
+      "id": "bf5a578b-3f44-48bc-bc2c-67a6e65e2cc3",
+      "package": "package: name='com.jouft.app.dev' versionCode='6' versionName='0.1.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "api": "https://staging.jouft.com",
+      "sha256": "2cc8a36d01d4ec9951c1ad4d122d9ce008345202845bc081d503cb7d07b1a80e",
+      "signing_certificate_sha256": "7e91ccb8c47d8bf0e4c07bea88b1e99c93d1c4bb13ca55f9e219ff329e05171a"
+    },
+    {
+      "environment": "production",
+      "id": "3785dce7-e931-41bb-99ce-b9ea1d086dc3",
+      "package": "package: name='com.jouft.app' versionCode='15' versionName='1.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "api": "https://api.jouft.com",
+      "sha256": "6f08e06536a79ce0f633db4fb14df2a8cc89539cba385550a59f023acf555bdd",
+      "signing_certificate_sha256": "1c502054a1bad46096ea51847e2d2f5f3789c9f1b1bbb95faa9d033f2945bb24"
+    }
+  ],
+  "ios_submissions": [
+    {
+      "environment": "production",
+      "id": "cae37403-af38-4309-979a-8e5acbf08d9b",
+      "status": "FINISHED",
+      "asc_app_id": "6826942359"
+    },
+    {
+      "environment": "staging",
+      "id": "8a9b0876-8e78-4e26-999c-a1f3fb3b8cf0",
+      "status": "FINISHED",
+      "asc_app_id": "6791465341"
+    }
+  ],
+  "apple_processing": "Upload verified; individual TestFlight processing not asserted",
+  "validation": {
+    "client_tests_passed": 111,
+    "api_gender_regression_passed": true,
+    "ios_android_exports_compiled": true
+  }
+}
