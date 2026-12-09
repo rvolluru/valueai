@@ -1,0 +1,26 @@
+{
+  "environment": "prod",
+  "source": "8e923a0",
+  "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:hide-home-signup-20261209-8e923a0",
+  "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:218",
+  "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:219",
+  "worker_unchanged": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:83",
+  "runtime_environment_and_secrets_preserved": true,
+  "frontend_clerk_key_preserved": true,
+  "health": 200,
+  "protected_trade_api": 401,
+  "served_asset_sha256": {
+    "/assets/index-CTtkmrXp.js": "3a5f8943857a0859e1e7c780e37cc56a8e5a06f36df09d7dd88f7fde5675f160",
+    "/assets/index-H7fURVoZ.css": "21b72ccd6c630fab954757e8bf200bb69f48540a45ff10bb621bea1a4b728750"
+  },
+  "live_browser_verification": {
+    "widths": [
+      390,
+      1280
+    ],
+    "create_account_hidden": true,
+    "log_in_available": true,
+    "waiting_list_available": true,
+    "credentials_submitted": false
+  }
+}

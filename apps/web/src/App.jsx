@@ -2359,7 +2359,6 @@ function WebClerkAuthModal({ mode: initialMode, entryPoint = 'login', onClose })
           {entryPoint === 'request_access' ? null : (
             <div className="mode-row auth-mode-row">
               <button className={mode === 'login' ? 'active' : ''} type="button" onClick={() => resetAuthFlow('login')}>Sign In</button>
-              <button className={mode === 'signup' ? 'active' : ''} type="button" onClick={() => resetAuthFlow('signup')}>Create Account</button>
             </div>
           )}
           <label>
