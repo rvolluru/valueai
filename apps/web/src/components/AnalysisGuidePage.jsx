@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { SignInButton, useAuth } from '@clerk/clerk-react'
+import { SignInButton, useAuth } from '@clerk/react'
 import { documentFrameHtml } from '../lib/documentFrame.mjs'
 
 export default function AnalysisGuidePage({ apiBaseUrl, document = 'listing-analysis' }) {

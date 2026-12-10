@@ -1,3 +1,4 @@
+import { useSignIn, useSignUp } from '@clerk/react/legacy';
 import { jouftUserId } from '../../../packages/app-client/src/clerkIdentity.mjs';
 import {loadTradeDetails} from '../../../packages/app-client/src/tradeDetails.mjs';
 import TradeDetails from './components/TradeDetails';
@@ -33,10 +34,8 @@ import { MANNEQUIN_DISCLAIMER, isMannequinImage, closetCardImages, marketplaceCa
 import {
   useAuth,
   useClerk,
-  useSignIn,
-  useSignUp,
   useUser,
-} from '@clerk/clerk-react'
+} from '@clerk/react'
 import { FiBell } from 'react-icons/fi'
 import { FaFacebookF, FaPinterestP } from 'react-icons/fa'
 import { createWebApiClient, setWebBearerTokenProvider } from './lib/apiClient'
@@ -2119,7 +2118,7 @@ function WebClerkAuthModal({ mode: initialMode, entryPoint = 'login', onClose })
         await setSignInActive({ session: passwordResult.createdSessionId })
         return
       }
-      if (passwordResult?.status === 'needs_second_factor') {
+      if (['needs_second_factor', 'needs_client_trust'].includes(passwordResult?.status)) {
         await prepareSignInSecondFactor(passwordResult)
         return
       }
@@ -2174,7 +2173,7 @@ function WebClerkAuthModal({ mode: initialMode, entryPoint = 'login', onClose })
         await setSignInActive({ session: result.createdSessionId })
         return
       }
-      if (result?.status === 'needs_second_factor') {
+      if (['needs_second_factor', 'needs_client_trust'].includes(result?.status)) {
         await prepareSignInSecondFactor(result)
         return
       }
@@ -2203,7 +2202,7 @@ function WebClerkAuthModal({ mode: initialMode, entryPoint = 'login', onClose })
         await setSignInActive({ session: result.createdSessionId })
         return
       }
-      if (result?.status === 'needs_second_factor') {
+      if (['needs_second_factor', 'needs_client_trust'].includes(result?.status)) {
         await prepareSignInSecondFactor(result)
         return
       }
