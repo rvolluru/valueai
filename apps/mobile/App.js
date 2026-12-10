@@ -1,3 +1,4 @@
+import { jouftUserId } from '../../packages/app-client/src/clerkIdentity.mjs';
 import { notificationCursor } from '../../packages/app-client/src/notificationCursor.mjs';
 import * as NotificationCursorStore from 'expo-secure-store';
 import MarketplaceGuidance from './src/components/MarketplaceGuidance';
@@ -7233,7 +7234,7 @@ function ClerkMobileApp() {
 
   const label = user?.fullName || user?.primaryEmailAddress?.emailAddress || user?.username || user?.id || 'Authenticated user';
   const clerkUserProfile = {
-    id: user?.id || '',
+    id: jouftUserId(user?.id) || '',
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
     email: user?.primaryEmailAddress?.emailAddress || '',

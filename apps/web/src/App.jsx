@@ -1,3 +1,4 @@
+import { jouftUserId } from '../../../packages/app-client/src/clerkIdentity.mjs';
 import {loadTradeDetails} from '../../../packages/app-client/src/tradeDetails.mjs';
 import TradeDetails from './components/TradeDetails';
 import { notificationCursor } from '../../../packages/app-client/src/notificationCursor.mjs';
@@ -2520,7 +2521,7 @@ function ClerkMarketplaceApp() {
   }
 
   const session = {
-    id: user.id,
+    id: jouftUserId(user.id),
     name: [user.firstName, user.lastName].filter(Boolean).join(' ') || user.username || user.primaryEmailAddress?.emailAddress || 'User',
     email: user.primaryEmailAddress?.emailAddress || '',
     emailVerified: user.primaryEmailAddress?.verification?.status === 'verified',
@@ -2529,7 +2530,7 @@ function ClerkMarketplaceApp() {
     unsafeMetadata: user.unsafeMetadata || {},
   }
   const profileData = {
-    userId: user.id || '',
+    userId: jouftUserId(user.id) || '',
     name: [user.firstName, user.lastName].filter(Boolean).join(' ') || '',
     firstName: user.firstName || '',
     lastName: user.lastName || '',

@@ -1,0 +1,13 @@
+{
+  "issuer": "https://clerk.jouft.com",
+  "subjects": {
+    "user_3NHu59ky0LlROp7NczS1Oudb4ev": "user_3HZFD13GexCmOG98VKwM60B3Eh7",
+    "user_3NHu58UY97xyJhdR1PqZFJYFOFx": "user_3HZ8yGiYcLDNUYfhgbkTYh3fVja",
+    "user_3NHu55GGXwfCdyRZ295Gl12eBzK": "user_3Frg8cOBe0WjzXdrzvFEuBXZ2FU",
+    "user_3NHu55IqXHxRs3STHyliS7Tphbe": "user_3D0NiUN719evXyCmywQgTokbCgP",
+    "user_3NHu5AjL0qvRm7ITZr3ldp9VZFd": "user_3CuFMVxwKhQn0jyVwTxJxBxZ67T",
+    "user_3NHu56RngJtz2txxyD2s5gTlUIi": "user_3Ay3P7cyt87Yd8eHkB8vVVGXMnV",
+    "user_3NHu59KLj9oph8TWgdUjAoav52N": "user_3ARv173BAQHe5NM9wnhrobasKgY",
+    "user_3NHu57va2mWWC5R56shMFrE6gDl": "user_3ADjB4iyQWQr3MhCwmGZDutcyso"
+  }
+}

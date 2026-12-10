@@ -8,6 +8,17 @@ import hashlib
 import hmac
 import json
 import time
+from pathlib import Path
+
+
+_SUBJECT_MAPPING = json.loads((Path(__file__).resolve().parents[3] / "packages/app-client/src/clerkIdentityMap.json").read_text())
+
+
+def _canonical_subject(claims: dict[str, Any], settings: Settings) -> str:
+    subject = str(claims.get("sub") or "")
+    if settings.clerk_issuer == _SUBJECT_MAPPING["issuer"]:
+        return _SUBJECT_MAPPING["subjects"].get(subject, subject)
+    return subject
 
 from fastapi import Depends, Header, HTTPException
 
@@ -180,7 +191,7 @@ def get_request_principal(
                 claims=impersonation_claims,
             )
         claims = _verify_clerk_token(token, settings)
-        sub = str(claims.get("sub") or "")
+        sub = _canonical_subject(claims, settings)
         if not sub:
             raise _unauthorized("Token missing subject")
         return AuthPrincipal(auth_type="clerk", subject=sub, claims=claims)
@@ -196,7 +207,7 @@ def require_clerk_user(
     if not token:
         raise _unauthorized("Missing Bearer token")
     claims = _verify_clerk_token(token, settings)
-    sub = str(claims.get("sub") or "")
+    sub = _canonical_subject(claims, settings)
     if not sub:
         raise _unauthorized("Token missing subject")
     return AuthPrincipal(auth_type="clerk", subject=sub, claims=claims)
