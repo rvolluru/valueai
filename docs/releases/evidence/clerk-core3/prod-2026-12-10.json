@@ -1,0 +1,23 @@
+{
+  "environment": "prod",
+  "source": "625eed5",
+  "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:clerk-core3-20261210-625eed5",
+  "previous": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:221",
+  "deployed": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:222",
+  "worker_unchanged": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:83",
+  "unrelated_runtime_environment_and_secrets_preserved": true,
+  "clerk_issuer": "https://clerk.jouft.com",
+  "imported_subjects_mapped": 8,
+  "health": 200,
+  "protected_trade_api": 401,
+  "served_asset_sha256": {
+    "/assets/index-DPm4LyG1.js": "afc678a6abd966103a6d7d81ad7bc8fcc3a78a416cd9888d31b7e0888252e2e7",
+    "/assets/index-H7fURVoZ.css": "21b72ccd6c630fab954757e8bf200bb69f48540a45ff10bb621bea1a4b728750"
+  },
+  "live_sign_in_ui_widths": [
+    390,
+    1280
+  ],
+  "live_sign_in_request_result": "form_identifier_not_found for nonexistent test account; SDK version accepted",
+  "real_user_login_verified": false
+}
