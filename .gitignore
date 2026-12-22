@@ -13,6 +13,7 @@ __pycache__/
 .env
 .data/
 *.db
+.venv
 .venv/
 *.egg-info/
 dist/
