@@ -1,7 +1,8 @@
 # Deploying Jouft through GitHub
 
 Implemented December 21, 2026. IAM OIDC roles and GitHub deployment environments
-are configured; end-to-end GitHub validation is pending publication of this change.
+are configured. Use the validation-only run below to verify the complete GitHub
+connection; its reports and job result are the verification record.
 No application rollout is part of this setup task.
 
 Use **Actions → Deploy Application → Run workflow** on `main`:
