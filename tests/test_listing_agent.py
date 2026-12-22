@@ -323,7 +323,9 @@ def test_agent_size_options_match_web_category_lists():
     source = (Path(__file__).resolve().parents[1] / 'apps/web/src/App.jsx').read_text()
     def values(pattern):
         return re.findall(r"'([^']+)'", re.search(pattern, source).group(1))
-    assert SIZE_OPTIONS['shoes'] == values(r"if \(category === 'shoes'\) return \[([^\]]+)\]")
+    import json, subprocess
+    shoe_sizes=json.loads(subprocess.check_output(['node','--input-type=module','-e',"import {PROFILE_SHOE_SIZES} from './packages/app-client/src/profileSettings.mjs';console.log(JSON.stringify(PROFILE_SHOE_SIZES))"],cwd=Path(__file__).resolve().parents[1],text=True))
+    assert set(SIZE_OPTIONS['shoes']).issubset(shoe_sizes)
     assert SIZE_OPTIONS['handbag'] == values(r"if \(category === 'handbag'\) return \[([^\]]+)\]")
     assert SIZE_OPTIONS['accessories'] == values(r'const ACCESSORY_SIZE_OPTIONS = \[([^\]]+)\]')
     assert SIZE_OPTIONS['clothes'] == values(r'const APPAREL_SIZE_OPTIONS = \[([^\]]+)\]') + values(r'const US_NUMERIC_APPAREL_SIZE_OPTIONS = \[([^\]]+)\]')

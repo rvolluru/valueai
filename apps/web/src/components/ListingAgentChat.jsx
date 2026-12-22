@@ -106,7 +106,7 @@ export default function ListingAgentChat({ apiBaseUrl, apiKey, getBearerToken, c
         <p>{session.listing.brand} · {session.listing.condition} · {session.listing.size}</p>
         <details><summary>Item description</summary><p>{session.listing.description}</p></details>
         {session.stage === 'review_ready' && <>
-          <p>{session.listing.estimated_value > 0 ? `Estimated value: $${session.listing.estimated_value}` : 'Value needs review.'}</p>
+
           {!proposal && <p>To make a correction, tell me what you would like to change below.</p>}
           <button className="ghost small" disabled={view.busy} onClick={() => controller.send('Keep as draft')}>Keep as draft</button>
           {review?.mannequin_choice_required && <fieldset className="listing-mannequin-choice" disabled={view.busy}><legend>Choose your listing photos</legend>
@@ -149,7 +149,7 @@ export default function ListingAgentChat({ apiBaseUrl, apiKey, getBearerToken, c
             <div className="listing-agent-match-meta">
               {item.size && <span>Size {item.size}</span>}
               {item.condition && <span>{({ LikeNew: 'Like new', NewWithTags: 'New with tags' })[item.condition] || item.condition}</span>}
-              <span className="listing-agent-match-value">${item.estimated_value}</span>
+
             </div>
             <div className="listing-agent-match-actions">
               <a href={`/?tab=market&listing=${encodeURIComponent(item.listing_id)}`}>View in Marketplace</a>
@@ -162,8 +162,8 @@ export default function ListingAgentChat({ apiBaseUrl, apiKey, getBearerToken, c
       </section>}
       {session.trade_proposal && <section className="panel" aria-label="Confirm trade request">
         <h4>Send this trade request?</h4>
-        <p>You offer: {session.trade_proposal.offered.title} · {session.trade_proposal.offered.size} · {session.trade_proposal.offered.condition} · ${session.trade_proposal.offered.estimated_value}</p>
-        <p>You request: {session.trade_proposal.target.title} · {session.trade_proposal.target.size} · {session.trade_proposal.target.condition} · ${session.trade_proposal.target.estimated_value}</p>
+        <p>You offer: {session.trade_proposal.offered.title} · {session.trade_proposal.offered.size} · {session.trade_proposal.offered.condition}</p>
+        <p>You request: {session.trade_proposal.target.title} · {session.trade_proposal.target.size} · {session.trade_proposal.target.condition}</p>
         <p>This offers your item to {session.trade_proposal.recipient} and notifies them. It does not complete the trade or charge a payment.</p>
         <button className="primary" disabled={view.busy} onClick={() => controller.confirmTrade()}>Confirm and send trade request</button>
         <button className="ghost" disabled={view.busy} onClick={() => controller.send('Cancel trade request')}>Cancel trade request</button>

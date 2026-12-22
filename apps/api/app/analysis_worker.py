@@ -111,8 +111,17 @@ def run() -> None:
     sqs = boto3.client("sqs", region_name=settings.aws_region)
     log_json("analysis_worker_started", queue_url=queue_url)
     next_shipping_reminder_at = 0.0
+    next_card_maintenance_at = 0.0
+    card_maintenance_thread = None
     next_match_feed_at = 0.0
     match_feed_thread = None
+
+    def process_card_maintenance():
+        try:
+            from .payment_method_maintenance import tick as maintain_cards
+            maintain_cards(settings)
+        except Exception:
+            log_json("payment_method_maintenance_failed")
 
     def process_match_feed():
         try:
@@ -134,6 +143,12 @@ def run() -> None:
             except Exception as exc:
                 log_json("shipping_reminder_worker_error", error=str(exc)[:1000])
             next_shipping_reminder_at = now + max(60, settings.shipping_reminder_poll_seconds)
+        if (settings.payment_method_maintenance_enabled and now >= next_card_maintenance_at
+                and (card_maintenance_thread is None or not card_maintenance_thread.is_alive())):
+            card_maintenance_thread = threading.Thread(target=process_card_maintenance,
+                name='payment-method-maintenance', daemon=True)
+            card_maintenance_thread.start()
+            next_card_maintenance_at = now + 3600
         response = sqs.receive_message(
             QueueUrl=queue_url,
             MaxNumberOfMessages=1,

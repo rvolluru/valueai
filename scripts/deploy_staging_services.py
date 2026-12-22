@@ -115,10 +115,13 @@ def prepare(definition, image, production_analysis=None):
             raise RuntimeError('Live payment/shipping credentials are not allowed in staging')
         for entry in container.get('secrets', []):
             name = entry['name']
-            if name not in AI_SECRET_KEYS or entry['valueFrom'] != f'{AI_SECRET_ARN}:{name}::':
-                raise RuntimeError('Only approved shared AI-provider secret references are allowed in staging')
+            shared_ai = name in AI_SECRET_KEYS and entry['valueFrom'] == f'{AI_SECRET_ARN}:{name}::'
+            staging_runtime = (entry['valueFrom'].startswith('arn:aws:secretsmanager:us-east-1:537595754494:secret:valueai/staging/runtime-')
+                               and entry['valueFrom'].endswith(f':{name}::'))
+            if not shared_ai and not staging_runtime:
+                raise RuntimeError('Only approved shared AI-provider or isolated staging runtime secret references are allowed in staging')
             if name in env:
-                raise RuntimeError('AI key cannot be both an environment value and a secret reference')
+                raise RuntimeError('A credential cannot be both an environment value and a secret reference')
         if production_analysis is not None:
             if not set(production_analysis) <= ANALYSIS_SETTINGS_KEYS:
                 raise RuntimeError('Unapproved production analysis settings')

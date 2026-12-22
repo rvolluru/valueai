@@ -9,7 +9,8 @@ def positive_number(value):
         number = float(value)
     except (TypeError, ValueError):
         return None
-    return round(number, 2) if math.isfinite(number) and number > 0 else None
+    rounded = round(number, 2) if math.isfinite(number) and number > 0 else 0
+    return rounded if rounded > 0 else None
 
 
 def default_packed_dimensions(*parts):
@@ -38,8 +39,4 @@ def validate_parcel(weight, dimensions):
     values = [positive_number(dimensions.get(key)) for key in ('length', 'width', 'height')]
     if weight is None or any(value is None for value in values):
         raise ValueError('Packed weight and dimensions are unavailable. Update the listing analysis before getting a label.')
-    if weight > 80:
-        raise ValueError('Estimated packed weight exceeds the 5 lb standard shipping allowance. Contact support.')
-    if any(value > maximum for value, maximum in zip(sorted(values, reverse=True), (16, 12, 8))):
-        raise ValueError('Estimated packed dimensions exceed the 16 × 12 × 8 inch standard shipping allowance. Contact support.')
     return {'weight_oz': weight, **dict(zip(('length', 'width', 'height'), values)), 'distance_unit': 'in'}

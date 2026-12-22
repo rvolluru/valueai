@@ -179,7 +179,7 @@ def test_agent_reads_real_item_details_without_reanalysis(client, monkeypatch):
         message='Tell me about that item'))
     assert response.status_code == 200, response.text
     assert 'Matched jacket' in response.json()['reply']
-    assert '$123' in response.json()['reply']
+    assert '$123' not in response.json()['reply']
     assert len(get_db().fetchall('SELECT job_id FROM listing_analysis_jobs')) == 1
     assert not get_db().fetchall('SELECT offer_id FROM trade_offers')
 
@@ -187,4 +187,4 @@ def test_agent_reads_real_item_details_without_reanalysis(client, monkeypatch):
 def test_item_summary_fits_followup_history_and_does_not_invent_a_value():
     from app.assistant_context import listing_detail_summary
     assert len(listing_detail_summary({'description': 'x' * 4000})) <= 2000
-    assert 'Value needs review' in listing_detail_summary({'estimated_value': 0})
+    assert 'value' not in listing_detail_summary({'estimated_value': 0}).lower()

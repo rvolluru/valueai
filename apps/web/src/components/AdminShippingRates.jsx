@@ -18,7 +18,7 @@ export default function AdminShippingRates({ apiBaseUrl, getToken }) {
   useEffect(() => { load() }, [apiBaseUrl])
   return <section>
     <h3>Shippo rate responses</h3>
-    <p>Latest 100 quote attempts. Selected means chosen for the quote, not necessarily purchased. Amounts below are carrier postage, separate from Jouft’s $12 customer price.</p>
+    <p>Latest 100 quote attempts. Selected means chosen for the quote, not necessarily purchased. Amounts below are carrier postage, separate from Jouft’s quoted customer price.</p>
     <form onSubmit={e => { e.preventDefault(); load() }} className="button-row">
       <input aria-label="Filter by trade ID" placeholder="Trade ID (optional)" value={offerId} onChange={e => setOfferId(e.target.value)} />
       <button className="ghost" disabled={busy}>{busy ? 'Loading…' : 'Refresh rates'}</button>

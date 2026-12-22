@@ -1,0 +1,37 @@
+name: Deployed browser smoke
+on:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: '30 */6 * * *'
+permissions:
+  contents: read
+jobs:
+  public-pages:
+    name: Public pages (${{ matrix.origin }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        origin: ['https://www.jouft.com', 'https://staging.jouft.com']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm --prefix apps/web ci
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npm --prefix apps/web run test:smoke
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ matrix.origin }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deployed-smoke-${{ strategy.job-index }}
+          path: |
+            apps/web/playwright-report/
+            apps/web/test-results/

@@ -21,14 +21,14 @@ SYSTEM_CAPABILITIES = {
 
 
 def listing_detail_summary(item):
-    value = item.get('estimated_value')
-    price = f'Estimated value ${value}' if isinstance(value, (int, float)) and value > 0 else 'Value needs review'
     condition = {'NewWithTags': 'New with tags', 'LikeNew': 'Like new'}.get(item.get('condition'), item.get('condition'))
     text = (f"{item.get('title') or 'Untitled item'}\n\n"
             f"Brand: {item.get('brand') or 'Unknown brand'}\n"
             f"Condition: {condition or 'Not provided'}\n"
-            f"Size: {item.get('size') or 'Not provided'}\n{price}\n\n"
+            f"Size: {item.get('size') or 'Not provided'}\n\n"
             f"{item.get('description') or 'No description saved.'}")
+    from .item_value_privacy import item_value_text
+    text=item_value_text(text)
     # General-chat history has a 2,000-character message limit.
     return text if len(text) <= 1900 else text[:1899] + '…'
 

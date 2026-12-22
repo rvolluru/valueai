@@ -251,7 +251,7 @@ def test_review_corrections_are_proposed_confirmed_and_invalidate_publication(cl
     assert response.status_code == 200, response.text
     saved = response.json()
     assert saved['listing']['title'] == 'Corrected coat' and saved['listing']['status'] == 'Review'
-    assert saved['listing']['estimated_value'] == 123
+    assert 'estimated_value' not in saved['listing']
     assert saved['pending'] is None
     assert client.post(path, headers=AUTH, json=payload).json() == saved
     assert len(get_db().fetchall('SELECT job_id FROM listing_analysis_jobs')) == 1
@@ -311,7 +311,7 @@ def test_chat_size_correction_saves_without_confirmation_and_preserves_value(cli
     assert response.status_code == 200, response.text
     result = response.json()
     assert result['listing']['size'] == 'L'
-    assert result['listing']['estimated_value'] == 123
+    assert 'estimated_value' not in result['listing']
     assert result['edit_proposal'] is None and result['stage'] == 'review_ready'
     assert 'Changes saved' in result['messages'][-1]['content']
     assert 'Size saved as L.' in result['messages'][-1]['content']
@@ -330,7 +330,7 @@ def test_hypothetical_correction_is_not_saved(client, monkeypatch):
     assert response.status_code == 200, response.text
     result = response.json()
     assert result['listing']['size'] == 'M'
-    assert result['listing']['estimated_value'] == 123
+    assert 'estimated_value' not in result['listing']
     assert result['edit_proposal']['changes'] == {'size': 'L'}
 
 
@@ -473,7 +473,7 @@ def test_invalid_saved_size_is_resolved_in_chat_without_changing_value(client, m
         json=dict(request_id='repair-invalid-size', expected_revision=current['revision'], message='Change size to M'))
     assert corrected.status_code == 200, corrected.text
     assert corrected.json()['listing']['size'] == 'M'
-    assert corrected.json()['listing']['estimated_value'] == 123
+    assert 'estimated_value' not in corrected.json()['listing']
     assert corrected.json()['publication_review']['publishable']
     assert corrected.json()['listing']['status'] == 'Review'
 
@@ -786,7 +786,7 @@ def test_real_private_draft_and_job_are_idempotent_and_can_resume(client, monkey
     db.commit()
     resumed = client.get('/v1/listing-agent/sessions/active', headers=AUTH).json()['session']
     assert resumed['stage'] == 'review_ready'
-    assert resumed['listing']['estimated_value'] == 123
+    assert 'estimated_value' not in resumed['listing']
     assert resumed['listing']['status'] != 'Active'
     staged = upload(client, resumed, request='changed-after-draft')
     assert staged.status_code == 200

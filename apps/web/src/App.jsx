@@ -1,11 +1,16 @@
+import AdminStyleRecommendations from './components/AdminStyleRecommendations'
+import TransactionHistory from './components/TransactionHistory';
+import TradeTile from './components/TradeTile';
+import ListingConditionSelector from './components/ListingConditionSelector';
 import { useSignIn, useSignUp } from '@clerk/react/legacy';
 import { jouftUserId } from '../../../packages/app-client/src/clerkIdentity.mjs';
+import {downloadableShippingLabels} from '../../../packages/app-client/src/shippingPurchaseControls.mjs';
 import {loadTradeDetails} from '../../../packages/app-client/src/tradeDetails.mjs';
 import TradeDetails from './components/TradeDetails';
 import { notificationCursor } from '../../../packages/app-client/src/notificationCursor.mjs';
 import MarketplaceGuidance from './components/MarketplaceGuidance';
 import ProfileSizeSelect from './components/ProfileSizeSelect';
-import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload, withProfileGender } from '../../../packages/app-client/src/profileSettings.mjs';
+import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload, withProfileGender, subscriptionPlanAction } from '../../../packages/app-client/src/profileSettings.mjs';
 import ActivityBanner from './components/ActivityBanner';
 import { enqueueActivityBanner, dismissActivityBanner } from '../../../packages/app-client/src/activityBanners.mjs';
 import { MATCHING_EXPLANATION, marketplaceEmptyMessage } from '../../../packages/app-client/src/marketplaceGuidance.mjs';
@@ -43,7 +48,7 @@ import { navigateTabLink, initializeAppHistory, writeAppHistory, backInApp } fro
 import { reconcileListingImages } from './lib/listingMedia.mjs'
 import { createPhotoCarousel, movePhotoCarousel } from './lib/photoCarousel.mjs'
 import { withPhotoCheckTimeout } from '../../../packages/app-client/src/photoCheck.js'
-import { tradeOfferGroup, tradeOfferStatusMessage } from '../../../packages/app-client/src/tradeOffers.js'
+import { tradeOfferGroup, tradeOfferStatusMessage, tradeOfferDetailsAction } from '../../../packages/app-client/src/tradeOffers.js'
 import TradeItemPicker from './components/TradeItemPicker'
 import ListingPhotoEditor from './components/ListingPhotoEditor'
 import PhotoNavigation from './components/PhotoNavigation'
@@ -62,7 +67,7 @@ const CLERK_ENABLED = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY)
 const LISTING_AGENT_ENABLED = import.meta.env.VITE_LISTING_AGENT_ENABLED === 'true'
 const CONVERSATION_PILOT_ENABLED = import.meta.env.VITE_ASSISTANT_CONVERSATIONS_ENABLED === 'true'
 const IS_PROD = Boolean(import.meta.env.PROD)
-const VALID_TABS = new Set(['market', 'portfolio', 'closet_matches', 'inbox', 'trade_details', 'sender_items', 'profile', 'profile_setup', 'admin', 'trade', 'edit_listing', 'review_listing', 'notifications', 'assistant'])
+const VALID_TABS = new Set(['market', 'portfolio', 'closet_matches', 'inbox', 'trade_details', 'sender_items', 'profile', 'profile_setup', 'admin', 'style_recommendations', 'trade', 'edit_listing', 'review_listing', 'notifications', 'assistant'])
 const TEMP_SHOW_PROFILE_QUESTIONNAIRE_ON_LOGIN = false
 const LISTINGS_PAGE_SIZE = 24
 
@@ -106,7 +111,7 @@ function hasAdminRoleFromObject(value) {
     value.organization_role,
     value.permissions,
   ]
-  for (const key of ['publicMetadata', 'privateMetadata', 'unsafeMetadata', 'metadata']) {
+  for (const key of ['publicMetadata', 'privateMetadata', 'metadata']) {
     const metadata = value[key]
     if (metadata && typeof metadata === 'object') {
       candidates.push(metadata.role, metadata.roles, metadata.permissions)
@@ -179,6 +184,8 @@ function money(value) {
   if (value == null || Number.isNaN(Number(value))) return 'N/A'
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(value))
 }
+
+function itemMoney(value) { return value != null && Number(value)>0 ? money(value) : '' }
 
 function moneyWithCents(value, currency = 'USD') {
   if (value == null || value === '' || Number.isNaN(Number(value))) return 'N/A'
@@ -559,14 +566,14 @@ function missingPublishFields(listing) {
   if (!validCategories.has(category)) missing.push('category')
   if (!brand || ['unknown', 'analyzing...', 'n/a'].includes(brand.toLowerCase())) missing.push('brand')
   if (!validConditions.has(condition)) missing.push('condition')
-  if (!Number.isFinite(value) || value <= 0) missing.push('AI estimated value')
+  if (listing?.item_review_required) missing.push('manual review')
   if ((category === 'clothes' || category === 'shoes') && !size) missing.push('size')
   return missing
 }
 
 function missingPublishFieldsMessage(listing) {
   const missing = missingPublishFields(listing)
-  if (listing?.analysis?.pricing_review?.status === 'pending' || missing.includes('AI estimated value')) return "We couldn't determine this item's value. It needs manual review before publishing. You do not need to set a value."
+  if (listing?.item_review_required || listing?.analysis?.pricing_review?.status === 'pending') return "This listing needs manual review before publishing."
   if (missing.length < 1) return ''
   return `Listing missing fields: ${missing.join(', ')}. Please edit the listing and add the missing information before publishing.`
 }
@@ -657,15 +664,14 @@ function buildListingShareCaption(item) {
   const title = String(item?.title || 'Listing').trim()
   const brand = String(item?.brand || 'Unknown brand').trim()
   const condition = displayConditionLabel(item?.condition)
-  const value = money(item?.estimatedValue)
   const description = getListingDescription(item)
   const imageLinks = getListingGallery(item).slice(0, 3)
   const imageLine = imageLinks.length > 0 ? ` Images: ${imageLinks.join(' ')}` : ''
-  return `${title} | ${brand} | ${condition} | Est. ${value}. ${description}${imageLine} #Jouft #FashionExchange`
+  return `${title} | ${brand} | ${condition}. ${description}${imageLine} #Jouft #FashionExchange`
 }
 
 function sizeOptionsForCategory(category) {
-  if (category === 'shoes') return ['US 5', 'US 5.5', 'US 6', 'US 6.5', 'US 7', 'US 7.5', 'US 8', 'US 8.5', 'US 9', 'US 9.5', 'US 10', 'US 10.5', 'US 11', 'US 12']
+  if (category === 'shoes') return PROFILE_SHOE_SIZES
   if (category === 'clothes') return APPAREL_SIZE_OPTIONS
   if (category === 'handbag') return ['Mini', 'Small', 'Medium', 'Large']
   if (category === 'accessories') return ACCESSORY_SIZE_OPTIONS
@@ -1595,11 +1601,11 @@ async function fetchShippingQuoteRemote({ apiBaseUrl, apiKey, bearerToken, offer
   return client.post(`/v1/offers/${offerId}/shipping-quote`, {}, authContext(bearerToken))
 }
 
-async function createShippingLabelsRemote({ apiBaseUrl, apiKey, bearerToken, offerId, rateId = null, refreshPurchaseId = null }) {
+async function createShippingLabelsRemote({ apiBaseUrl, apiKey, bearerToken, offerId, rateId = null, refreshPurchaseId = null, paymentMethodId = null }) {
   const { client, authContext } = createWebApiClient({ apiBaseUrl, apiKey })
   return client.post(
     `/v1/offers/${offerId}/shipping-labels`,
-    { confirmed: true, rate_id: rateId || null, refresh_purchase_id: refreshPurchaseId },
+    { confirmed: true, rate_id: rateId || null, refresh_purchase_id: refreshPurchaseId, payment_method_id: paymentMethodId },
     authContext(bearerToken),
   )
 }
@@ -2726,7 +2732,7 @@ function AuthShell({ children, actions = null }) {
           <div className="auth-hero-copy">
             <p className="auth-kicker">TRADE. ELEVATE. BELONG.</p>
             <h1 className="auth-hero-title">
-              <span>The Art of Trading</span>
+              <span>Luxury Deserves a Second Story</span>
             </h1>
             <p className="lede">
               Trade authentic, new and like-new fashion with our curated community. No listing fees. No marketplace clutter. Just the right match.
@@ -3017,6 +3023,25 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const [paymentBusy, setPaymentBusy] = useState(false)
   const [paymentSyncBusy, setPaymentSyncBusy] = useState(false)
   const [paymentLoadError, setPaymentLoadError] = useState('')
+  const [paymentMethodsLoaded, setPaymentMethodsLoaded] = useState(false)
+  const [paymentsView, setPaymentsView] = useState('methods')
+  function applyPaymentMethods(methods) {
+    setPaymentMethods(Array.isArray(methods) ? methods : [])
+    setPaymentMethodsLoaded(true)
+  }
+  async function retryPaymentMethods() {
+    setPaymentSyncBusy(true)
+    setPaymentLoadError('')
+    try {
+      await refreshSavedPaymentMethods('Payment methods refreshed.')
+      setSubscriptionStripeAutoSynced(true)
+    } catch (error) {
+      setPaymentLoadError(error?.message || 'Saved payment methods could not be loaded.')
+    } finally {
+      setPaymentSyncBusy(false)
+    }
+  }
+
   const [subscriptionError, setSubscriptionError] = useState('')
   const subscriptionErrorRef = useRef(null)
 
@@ -3143,6 +3168,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const forcedLogoutRef = useRef(false)
   const profileSetupAutoOpenedRef = useRef(false)
   const profileQuizHydrationStartedRef = useRef('')
+  const [emailPreference, setEmailPreference] = useState({ saved: null, draft: null })
+  const profileSaveFailedRef = useRef(false)
+  const profileDraftChangedRef = useRef(false)
   const lastLoadedProfileQuizRef = useRef(null)
   const profileQuizLoadPromiseRef = useRef(null)
   const profileSetupDirtyRef = useRef(false)
@@ -3213,7 +3241,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   }
 
   useEffect(() => {
-    if (activeTab !== 'admin') return
+    if (!['admin', 'style_recommendations'].includes(activeTab)) return
     if (hasAdminRole) return
     navigateToRoute('market', tabHref('market'), { replace: true })
   }, [activeTab, hasAdminRole])
@@ -3299,25 +3327,27 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
 
   function profileHasChanges() {
     const saved=lastLoadedProfileQuizRef.current
+    if (profileSection === 'general' && emailPreference.saved !== emailPreference.draft) return true
     if (!saved || profileSection==='security') return false
-    if(profileSection==='subscription') return subscriptionSelectionDirty
+    if(profileSection==='subscription') return subscriptionPlanAction({savedPlan:normalizeSelectableSubscriptionPlanId(saved.subscription_plan),selectedPlan:normalizeSelectableSubscriptionPlanId(profileQuiz.subscription_plan),savedCycle:normalizeBillingCycle(saved.subscription_billing_cycle),selectedCycle:normalizeBillingCycle(profileQuiz.subscription_billing_cycle),paymentChanged:profilePaymentBeforeEditRef.current!==null&&profilePaymentBeforeEditRef.current!==selectedSubscriptionPaymentMethodId}).changed
     return sectionSnapshot(profileQuiz, normalizeShippingAddresses(profileQuiz.shipping_addresses,profileQuiz),profileSection) !== sectionSnapshot(saved,normalizeShippingAddresses(saved.shipping_addresses,saved),profileSection)
   }
   function confirmLeaveProfile() {
     if(profileSaving || securityBusy){setProfileSaveMsg('Please wait for saving to finish.');return false}
     const dirty=profileHasChanges() || (profileSection==='security' && (securityCurrentPassword||securityNewPassword||securityConfirmPassword))
     if(dirty && !window.confirm('Discard unsaved changes?')) return false
+    if(dirty) setEmailPreference(p => ({ ...p, draft: p.saved }))
     if(dirty && lastLoadedProfileQuizRef.current) applySavedProfileQuiz(lastLoadedProfileQuizRef.current)
-    if(profilePaymentBeforeEditRef.current!==null){setSelectedSubscriptionPaymentMethodId(profilePaymentBeforeEditRef.current);profilePaymentBeforeEditRef.current=null}
+    if(dirty && profilePaymentBeforeEditRef.current!==null){setSelectedSubscriptionPaymentMethodId(profilePaymentBeforeEditRef.current);profilePaymentBeforeEditRef.current=null}
     setSecurityCurrentPassword('');setSecurityNewPassword('');setSecurityConfirmPassword('')
     return true
   }
-  useEffect(()=>{if(activeTab==='profile' && profileHasChanges())setProfileSaveMsg('')},[profileQuiz])
-  function changeProfileSection(section) {if(section===profileSection)return;if(!confirmLeaveProfile())return;setProfileSaveMsg('');setProfileSection(section);setShippingEditOpen(false)}
+  useEffect(()=>{profileDraftChangedRef.current=profileHasChanges();if(activeTab==='profile' && profileDraftChangedRef.current && !profileSaving && !profileSaveFailedRef.current)setProfileSaveMsg('')},[profileQuiz, emailPreference, profileSection])
+  function changeProfileSection(section) {if(section===profileSection)return;if(!confirmLeaveProfile())return;profileSaveFailedRef.current=false;setProfileSaveMsg('');setProfileSection(section);setShippingEditOpen(false)}
   useEffect(()=>{
     const handler=event=>{if(activeTab==='profile' && (profileHasChanges() || securityCurrentPassword || securityNewPassword || securityConfirmPassword)){event.preventDefault();event.returnValue=''}}
     window.addEventListener('beforeunload',handler);return()=>window.removeEventListener('beforeunload',handler)
-  },[activeTab,profileSection,profileQuiz,subscriptionSelectionDirty,securityCurrentPassword,securityNewPassword,securityConfirmPassword])
+  },[activeTab,profileSection,profileQuiz,emailPreference,subscriptionSelectionDirty,securityCurrentPassword,securityNewPassword,securityConfirmPassword])
   function navigateToRoute(tab, href = tabHref(tab), { replace = false, profileSetupComplete = false } = {}) {
     if (!VALID_TABS.has(tab)) return
     if(activeTabRef.current==='profile' && tab!=='profile' && !confirmLeaveProfile())return
@@ -3596,9 +3626,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     }
   }, [apiBaseUrl, apiKey, clerkEnabled, getBearerToken, notificationStorageKey])
 
-  async function loadProfileQuizIntoState({ force = false } = {}) {
+  async function loadProfileQuizIntoState({ force = false, preserveDrafts = false } = {}) {
     if (!force && profileQuizLoadPromiseRef.current) return profileQuizLoadPromiseRef.current
-    const pending = fetchProfileQuizIntoState({ force })
+    const pending = fetchProfileQuizIntoState({ force, preserveDrafts })
     profileQuizLoadPromiseRef.current = pending
     try {
       return await pending
@@ -3607,7 +3637,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     }
   }
 
-  async function fetchProfileQuizIntoState({ force = false } = {}) {
+  async function fetchProfileQuizIntoState({ force = false, preserveDrafts = false } = {}) {
     const hydrationKey = String(session?.id || session?.email || 'anonymous')
     if (!force && profileQuizHydrationStartedRef.current === hydrationKey) {
       return lastLoadedProfileQuizRef.current
@@ -3624,7 +3654,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
         : address
     ))
     const primaryShippingAddress = hydratedShippingAddresses[0] || emptyShippingAddress()
-    if (!(profileSetupDirtyRef.current && activeTabRef.current === 'profile_setup')) {
+    const keepDraft = preserveDrafts && activeTabRef.current === 'profile' && profileDraftChangedRef.current
+    if (!keepDraft && !(profileSetupDirtyRef.current && activeTabRef.current === 'profile_setup')) {
       setProfileQuiz({
         username: data?.username || '',
         first_name: data?.first_name || profileData?.firstName || '',
@@ -3661,6 +3692,15 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     return data
   }
 
+  async function refreshSavedPaymentMethods(message) {
+    const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
+    const methods = await fetchPaymentMethodsRemote({apiBaseUrl, apiKey:clerkEnabled?'':apiKey.trim(),bearerToken})
+    applyPaymentMethods(methods)
+    setPaymentLoadError('')
+    setProfileSaveMsg('')
+    setPaymentActionMsg(message)
+  }
+
   async function reloadProfileTabAfterSuccess(message = '', { navigateToProfileTab = false } = {}) {
     setProfileTabReloading(true)
     try {
@@ -3673,7 +3713,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
         apiKey: clerkEnabled ? '' : apiKey.trim(),
         bearerToken,
       })
-      setPaymentMethods(methods)
+      applyPaymentMethods(methods)
       setPaymentLoadError('')
       setProfileTabReloadKey((key) => key + 1)
       if (message) {
@@ -3736,7 +3776,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     if (activeTab !== 'profile' && activeTab !== 'profile_setup') return undefined
     let cancelled = false
     const timer = window.setTimeout(() => {
-      loadProfileQuizIntoState({ force: true }).catch((err) => {
+      loadProfileQuizIntoState({ force: true, preserveDrafts: true }).catch((err) => {
         if (!cancelled) setProfileHydrationError(err.message || 'Profile data could not be loaded.')
       })
     }, 150)
@@ -3749,7 +3789,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      if (profileSection !== 'subscription') return
+      if (!['subscription','transactions'].includes(profileSection)) return
       if (subscriptionStripeAutoSynced) return
       setPaymentSyncBusy(true)
       try {
@@ -3760,14 +3800,13 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           bearerToken,
         })
         if (!cancelled) {
-          setPaymentMethods(methods)
+          applyPaymentMethods(methods)
           setPaymentLoadError('')
           setSubscriptionStripeAutoSynced(true)
         }
       } catch (err) {
         if (!cancelled) {
           setPaymentLoadError(err?.message || 'Failed to sync payment methods.')
-          setProfileSaveMsg(err.message || 'Failed to sync payment methods.')
         }
       } finally {
         setPaymentSyncBusy(false)
@@ -3846,8 +3885,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
           apiKey: clerkEnabled ? '' : apiKey.trim(),
           bearerToken,
         })
-        if (!cancelled) setPaymentMethods(methods)
-        if (!cancelled) setProfileSaveMsg('Stripe payment method added.')
+        if (!cancelled) applyPaymentMethods(methods)
+        if (!cancelled) { setProfileSaveMsg(''); setPaymentActionMsg('Payment method saved. No additional save is needed. Your plan has not changed.') }
       } catch (err) {
         if (!cancelled) setProfileSaveMsg(err.message || 'Stripe sync failed.')
       } finally {
@@ -3862,11 +3901,14 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   useEffect(() => {
     let cancelled = false
     ;(async () => {
+      setPaymentMethodsLoaded(false)
+      setPaymentMethods([])
+      setPaymentLoadError('')
       try {
         const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
         const methods = await fetchPaymentMethodsRemote({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim(), bearerToken })
         if (!cancelled) {
-          setPaymentMethods(methods)
+          applyPaymentMethods(methods)
           setPaymentLoadError('')
         }
       } catch (err) {
@@ -3893,7 +3935,14 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
   const primaryShippingAddressId = shippingAddresses[0]?.id || ''
   const subscriptionStatus = String(profileQuiz.subscription_status || '').trim().toLowerCase()
   const hasActiveSubscription = ['active', 'trialing'].includes(subscriptionStatus)
-  const subscriptionSelectionIsCurrent = hasActiveSubscription && !subscriptionSelectionDirty
+  const subscriptionAction = subscriptionPlanAction({
+    savedPlan: normalizeSelectableSubscriptionPlanId(lastLoadedProfileQuizRef.current?.subscription_plan),
+    selectedPlan: selectedSubscriptionPlanId,
+    savedCycle: normalizeBillingCycle(lastLoadedProfileQuizRef.current?.subscription_billing_cycle),
+    selectedCycle: selectedBillingCycle, status: subscriptionStatus,
+    paymentChanged: profilePaymentBeforeEditRef.current !== null && profilePaymentBeforeEditRef.current !== selectedSubscriptionPaymentMethodId,
+  })
+  const subscriptionSelectionIsCurrent = subscriptionAction.current
 
   function currentProfileSetupStepError(step = profileSetupStep) {
     const payload = profilePayloadForSave()
@@ -4208,6 +4257,15 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       bearerToken,
       payload,
     })
+    if (activeTab === 'profile' && profileSection === 'general' && emailPreference.saved !== emailPreference.draft) {
+      try {
+        const { client, authContext } = createWebApiClient({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim() })
+        const updated = await client.put('/v1/me/email-updates', { subscribed: emailPreference.draft }, authContext(bearerToken))
+        setEmailPreference({ saved: updated.subscribed, draft: updated.subscribed })
+      } catch {
+        throw new Error('Account details saved, but email updates could not be saved. Click Save Account to try again.')
+      }
+    }
     applySavedProfileQuiz(saved)
     if (saved?.username) {
       const updateOwner = items => items.map(item => item.ownerSubject === saved.owner_subject ? { ...item, owner: saved.username } : item)
@@ -4448,7 +4506,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       size: typeof item.size === 'string' ? item.size : '',
       subcategory: item.subcategory || null,
       sizeDetails: item.size_details || null,
-      estimatedValue: Number(item.estimated_value ?? item.estimatedValue ?? 0),
+      estimatedValue: item.estimated_value ?? item.estimatedValue ?? null,
+      item_review_required: item.item_review_required === true,
       matchCount: Number.isFinite(Number(item.match_count)) ? Number(item.match_count) : null,
       city: item.city || 'Your area',
 	      image: normalizedImages[0] || null,
@@ -5015,7 +5074,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       condition: overrides.condition || nextCondition,
       size: itemSize || null,
       sizeDetails: itemSizeDetails,
-      estimatedValue: Number(overrides.estimatedValue ?? listing.estimatedValue ?? 0),
+      estimatedValue: overrides.estimatedValue ?? listing.estimatedValue ?? null,
       image: imageUrls[0] || overrides.image || listing.image || null,
       images: imageUrls.length > 0 ? imageUrls : (Array.isArray(overrides.images) ? overrides.images : listing.images || []),
       brand: nextBrand,
@@ -5042,7 +5101,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     void loadMoreMyListings()
   }, [activeTab, hasThreeActiveListings, myListingsLoading, myListingsPageLoading, myListingsHasMore, loadMoreMyListings])
 
-  const allListings = marketListings.length > 0 ? marketListings : [...myListings, ...seedListings]
+  const allListings = marketListings
   const deferredMarketSearch = useDeferredValue(marketSearch)
 
   const filteredListings = useMemo(() => {
@@ -6024,9 +6083,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     return () => { cancelled = true }
   }, [activeTab, incomingOffers, shippingQuoteByOffer])
 
-  function confirmShippingPurchase(quote, replacement = false) {
+  function confirmShippingPurchase(quote, replacement = false, paymentMethods = []) {
     shippingConfirmationText(quote) // Validate before opening a payment confirmation.
-    return new Promise(resolve => setShippingPurchaseDialog({ quote, replacement, resolve }))
+    return new Promise(resolve => setShippingPurchaseDialog({ quote, replacement, paymentMethods, resolve }))
   }
 
   async function createShippingLabelsForOffer(offerId, refreshPurchaseId = null) {
@@ -6035,20 +6094,34 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
     setShippingPurchaseBusyOffer(offerId)
     try {
       const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-      const quote = await loadShippingQuoteForOffer(offerId)
-      if (!await confirmShippingPurchase(quote, Boolean(refreshPurchaseId))) return []
-      const payload = await createShippingLabelsRemote({
-        apiBaseUrl,
-        apiKey: clerkEnabled ? '' : apiKey.trim(),
-        bearerToken,
-        offerId,
-        rateId: quote?.rate_id || null,
-        refreshPurchaseId,
-      })
+      let payload;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const quote = await loadShippingQuoteForOffer(offerId)
+        const methods=await fetchPaymentMethodsRemote({apiBaseUrl,apiKey:clerkEnabled?'':apiKey.trim(),bearerToken})
+        const decision=await confirmShippingPurchase(quote, Boolean(refreshPurchaseId),methods)
+        if(decision?.action==='manage_payment'){setPaymentsView('methods');setProfileSection('transactions');navigateToTab('profile');return []}
+        if(!decision?.paymentMethodId)return []
+        try {
+        payload = await createShippingLabelsRemote({
+          apiBaseUrl,
+          apiKey: clerkEnabled ? '' : apiKey.trim(),
+          bearerToken,
+          offerId,
+          rateId: quote?.rate_id || null,
+          refreshPurchaseId,
+          paymentMethodId: decision.paymentMethodId,
+        })
+          break;
+        } catch (error) {
+          if (attempt === 0 && error.message?.includes('Shipping quote expired or addresses/package changed')) continue;
+          throw error;
+        }
+      }
       const shipments = Array.isArray(payload?.shipments) ? payload.shipments : []
       setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }))
-      if (shipments.some(s => s.label_url)) {
-        showActivityBanner({ title: 'Your shipping label is ready', message: shippingLabelNotice(shipments), action: 'inbox', label: 'View trades' })
+      const readyLabel = shipments.find(s => s.label_url)
+      if (readyLabel) {
+        setShippingPurchaseDialog(current => current ? { ...current, processing: false, success: { message: shippingLabelNotice(shipments), shipment: readyLabel } } : null)
       }
       return shipments
     } catch (err) {
@@ -6057,6 +6130,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
       setAppAlert({ title: 'Shipping label unavailable', message, primaryLabel: 'Got it' })
       return []
     } finally {
+      setShippingPurchaseDialog(current => current?.success ? current : null)
       shippingPurchasePendingRef.current = false
       setShippingPurchaseBusyOffer(null)
     }
@@ -6140,10 +6214,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
 
   const selectedTradeOfferListings = tradeOfferCandidates
     .filter((x) => tradeOfferListingIds.includes(x.id))
-  const composerTargetValue = Number(tradeComposerTarget?.estimatedValue || 0)
-  const composerWithinBand = composerTargetValue > 0 && selectedTradeOfferListings.length > 0
-    ? selectedTradeOfferListings.every((x) => Math.abs(Number(x.estimatedValue || 0) - composerTargetValue) / composerTargetValue <= 0.30)
-    : false
+  const composerWithinBand = selectedTradeOfferListings.length > 0
+
 
   async function analyzeUploadedPhotosForWizard({ analysisImages = images } = {}) {
     if (!clerkEnabled && !apiKey.trim()) {
@@ -6938,6 +7010,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
               <a href={tabHref('portfolio')} onClick={(event) => navigateTabLink(event, 'portfolio', navigateToTab)} className={activeTab === 'portfolio' ? 'app-brand-link active' : 'app-brand-link'}>My Closet</a>
               <a href={tabHref('inbox')} onClick={(event) => navigateTabLink(event, 'inbox', navigateToTab)} className={activeTab === 'inbox' ? 'app-brand-link active' : 'app-brand-link'}>Trades</a>
               <a href={tabHref('profile')} onClick={(event) => navigateTabLink(event, 'profile', navigateToTab)} className={activeTab === 'profile' || activeTab === 'profile_setup' ? 'app-brand-link active' : 'app-brand-link'}>Profile</a>
+              {hasAdminRole && !impersonation && <a href={tabHref('style_recommendations')} onClick={event => navigateTabLink(event, 'style_recommendations', navigateToTab)} className={activeTab === 'style_recommendations' ? 'app-brand-link active' : 'app-brand-link'}>Style Recommendations</a>}
             </div>
           </div>
         </div>
@@ -7010,9 +7083,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
 
       {!appAlert && !shippingPurchaseDialog && <ActivityBanner banner={activityBanners[0]} count={activityBanners.length} onDismiss={() => setActivityBanners(dismissActivityBanner)} onView={() => { const banner = activityBanners[0]; setActivityBanners(dismissActivityBanner); if (banner?.notification) openNotificationAction(banner.notification); else if (banner?.action) navigateToTab(banner.action); }} />}
 
-      {shippingPurchaseDialog && <ShippingPurchaseDialog quote={shippingPurchaseDialog.quote} replacement={shippingPurchaseDialog.replacement} onDecision={confirmed => {
+      {shippingPurchaseDialog && <ShippingPurchaseDialog key={shippingPurchaseDialog.quote?.rate_id} processing={shippingPurchaseDialog.processing} success={shippingPurchaseDialog.success} onDone={() => setShippingPurchaseDialog(null)} onDownload={() => { const shipment = shippingPurchaseDialog.success.shipment; setShippingPurchaseDialog(null); openShippingLabel(shipment) }} quote={shippingPurchaseDialog.quote} replacement={shippingPurchaseDialog.replacement} paymentMethods={shippingPurchaseDialog.paymentMethods} onDecision={confirmed => {
         const resolve = shippingPurchaseDialog.resolve
-        setShippingPurchaseDialog(null)
+        if (shippingPurchaseDialog.processing) return
+        setShippingPurchaseDialog(confirmed?.paymentMethodId ? { ...shippingPurchaseDialog, processing: true } : null)
         resolve(confirmed)
       }} />}
 
@@ -7101,9 +7175,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                 <div className="latest-meta">
                   <h3 className="editorial-title latest-title">{item.title || 'Untitled listing'}</h3>
                   <p className="editorial-byline">BY {ownerFirstName(item.owner, 'Member')}</p>
-                  <p className="editorial-meta">
-                    EST. {money(item.estimatedValue)}
-                  </p>
+                  {item.estimatedValue != null && <p className="editorial-meta">{itemMoney(item.estimatedValue)}</p>}
                 </div>
               </button>
             )
@@ -7278,15 +7350,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       })}
                     </div>
                   </div>
-                  <div>
-                    <span className="tiny-note">Shoes Size</span>
-                    <div className="tag-row">
-                      {profileShoeSizeOptions.map((s) => {
-                        const selected = Array.isArray(profileQuiz.shoes_size) && profileQuiz.shoes_size.includes(s)
-                        return <button key={`setup-shoes-${s}`} type="button" className={selected ? 'pill' : 'ghost small'} onClick={() => toggleProfileArrayField('shoes_size', s)}>{s}</button>
-                      })}
-                    </div>
-                  </div>
+                  <ProfileSizeSelect label="Shoe sizes" options={profileShoeSizeOptions} value={profileQuiz.shoes_size} onChange={value=>setProfileQuiz(p=>({...p,shoes_size:value}))} />
                   <div>
                     <span className="tiny-note">Browse Categories</span>
                     <div className="tag-row">
@@ -7417,7 +7481,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                 apiKey: clerkEnabled ? '' : apiKey.trim(),
                                 bearerToken,
                               })
-                              setPaymentMethods(synced)
+                              applyPaymentMethods(synced)
                               setPaymentActionMsg('Payment methods synced.')
                               setPaymentLoadError('')
                             } catch (err) {
@@ -7430,25 +7494,26 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           {paymentSyncBusy ? 'Syncing...' : 'Sync From Stripe'}
                         </button>
                       </div>
-                      {paymentActionMsg && <span className="tiny-note" style={{ color: '#067647' }}>{paymentActionMsg}</span>}
+                      {paymentActionMsg && <span role="status" aria-live="polite" className="tiny-note" style={{ color: '#067647' }}>{paymentActionMsg}</span>}
                       {paymentLoadError && <span className="tiny-note" style={{ color: '#b42318' }}>{paymentLoadError}</span>}
                       {paymentMethods.length === 0 ? (
                         <p className="tiny-note">Add a payment method before activating your subscription.</p>
                       ) : (
                         <div style={{ display: 'grid', gap: 8 }}>
                           {paymentMethods.map((method) => {
-                            const selectedForSubscription = method.payment_method_id === selectedSubscriptionPaymentMethodId
+                            const selectedForSubscription = selectedSubscriptionPlanIsPaid && method.payment_method_id === selectedSubscriptionPaymentMethodId
                             return (
                               <button
                                 key={`setup-payment-${method.payment_method_id}`}
                                 type="button"
                                 className={selectedForSubscription ? 'subscription-plan-card active' : 'subscription-plan-card'}
+                                disabled={method.is_valid === false}
                                 onClick={() => setSelectedSubscriptionPaymentMethodId(method.payment_method_id)}
                                 style={{ textAlign: 'left' }}
                               >
-                                <span className="subscription-plan-name">{method.label || method.method_type || 'Payment method'}</span>
+                                <span className="subscription-plan-name">{method.label || method.method_type || 'Payment method'}{method.is_valid === false ? ' — Unavailable. Add another card.' : ''}</span>
                                 <span className="tiny-note">
-                                  {method.provider}{method.is_default ? ' • Default' : ''}{selectedForSubscription ? ' • Subscription' : ''}
+                                  {method.provider}{method.is_default ? ' • Default' : ''}{selectedForSubscription ? ' • Selected for subscription' : ''}
                                 </span>
                                 {(method.last4 || method.email) && (
                                   <span className="tiny-note">{method.last4 ? `•••• ${method.last4}` : method.email}</span>
@@ -7460,7 +7525,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       )}
                     </>
                   ) : (
-                    <p className="tiny-note">Free plan selected. No payment method is required.</p>
+                    <p className="tiny-note">Your Free plan does not require a card. Saved cards can be used for shipping.</p>
                   )}
                 </div>
               </div>
@@ -7551,13 +7616,12 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                   {clerkEnabled && <button className={profileSection === 'security' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('security')}>Security</button>}
                   <button className={profileSection === 'style' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('style')}>Style</button>
                   <button className={profileSection === 'subscription' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('subscription')}>Subscription</button>
+                  <button className={profileSection === 'transactions' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => {setPaymentsView('methods');changeProfileSection('transactions')}}>Payments</button>
                   <button className={profileSection === 'shipping' ? 'nav-item active' : 'nav-item'} type="button" onClick={() => changeProfileSection('shipping')}>Shipping</button>
                 </aside>
 	                <div>
                   <h4>{PROFILE_SECTION_INFO[profileSection]?.[0]}</h4><p className="tiny-note">{PROFILE_SECTION_INFO[profileSection]?.[1]}</p>
                   {profileHydrationError && <p className="error-text">{profileHydrationError}</p>}
-                  {profileSection === 'general' && <EmailUpdatesPreference apiBaseUrl={apiBaseUrl}
-                    apiKey={apiKey} clerkEnabled={clerkEnabled} getBearerToken={getBearerToken} />}
                   {profileSection === 'general' && (
                     <div className="field-grid two">
                       <label>
@@ -7604,6 +7668,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       <label><span>Birthday</span><input type="date" value={profileQuiz.birthday||''} onChange={e=>setProfileQuiz(p=>({...p,birthday:e.target.value}))}/><small>Used to confirm you are at least 18. Not shown on listings.</small></label>
                     </div>
                   )}
+                  {profileSection === 'general' && <EmailUpdatesPreference key={session?.id || session?.email || 'anonymous'} apiBaseUrl={apiBaseUrl}
+                    apiKey={apiKey} clerkEnabled={clerkEnabled} getBearerToken={getBearerToken}
+                    preference={emailPreference} onPreferenceChange={setEmailPreference} disabled={profileSaving} />}
                   {profileSection === 'security' && clerkEnabled && (
                     <div className="account-security">
                       <p className="eyebrow">Login & Security</p>
@@ -7665,7 +7732,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         <ProfileSizeSelect label="Tops sizes" options={profileApparelSizeOptions} value={profileQuiz.tops_size} onChange={value=>setProfileQuiz(p=>({...p,tops_size:value}))} />
                         <ProfileSizeSelect label="Dress sizes" options={profileApparelSizeOptions} value={profileQuiz.dresses_size} onChange={value=>setProfileQuiz(p=>({...p,dresses_size:value}))} />
                         <ProfileSizeSelect label="Bottoms sizes" options={profileApparelSizeOptions} value={profileQuiz.bottoms_size} onChange={value=>setProfileQuiz(p=>({...p,bottoms_size:value}))} />
-                        <ProfileSizeSelect label="Shoe sizes (US)" options={profileShoeSizeOptions} value={profileQuiz.shoes_size} onChange={value=>setProfileQuiz(p=>({...p,shoes_size:value}))} />
+                        <ProfileSizeSelect label="Shoe sizes" options={profileShoeSizeOptions} value={profileQuiz.shoes_size} onChange={value=>setProfileQuiz(p=>({...p,shoes_size:value}))} />
                       </div>
                       <div style={{ marginTop: 10 }}>
                         <span className="tiny-note">Category Preferences</span>
@@ -7693,6 +7760,116 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       {[['style_descriptors','Describe your style — choose up to 3',STYLE_DESCRIPTOR_OPTIONS,3],['jouft_goals','Your goals — choose up to 2',JOUFT_GOAL_OPTIONS,2]].map(([field,label,options,max])=><fieldset key={field}><legend>{label}</legend><div className="tag-row">{options.map(option=>{const value=typeof option==='string'?option:option.value;return <button key={value} type="button" aria-pressed={(profileQuiz[field]||[]).includes(value)} className={(profileQuiz[field]||[]).includes(value)?'pill':'ghost small'} onClick={()=>toggleProfileArrayField(field,value,max)}>{value}</button>})}</div></fieldset>)}
                     </div>
                   )}
+                  {profileSection === 'transactions' && <div className="payments-settings">
+                    <div className="payments-tabs" role="tablist" aria-label="Payments views">
+                      {[['methods','Payment Methods'],['transactions','Transactions']].map(([value,label],index) => <button key={value} id={`payments-tab-${value}`} type="button" role="tab" aria-selected={paymentsView===value} aria-controls={`payments-panel-${value}`} tabIndex={paymentsView===value?0:-1} className={paymentsView===value?'primary':'ghost'} onClick={() => setPaymentsView(value)} onKeyDown={event => {
+                        if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
+                        event.preventDefault()
+                        const next=event.key==='Home'?0:event.key==='End'?1:1-index
+                        setPaymentsView(next===0?'methods':'transactions')
+                        event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]?.focus()
+                      }}>{label}</button>)}
+                    </div>
+                    <div hidden={paymentsView!=='methods'} role="tabpanel" id="payments-panel-methods" aria-labelledby="payments-tab-methods">
+
+                      <div style={{ marginTop: 14 }}>
+                        <p className="eyebrow" style={{ marginBottom: 8 }}>Saved Payment Methods{paymentMethodsLoaded && !paymentLoadError && !paymentSyncBusy ? ` (${paymentMethods.length})` : ''}</p>
+                        <span className="tiny-note">Cards are saved immediately after confirmation. Adding or removing a card does not change your plan. Payments are securely managed by Stripe.</span>
+                        <div className="button-row" style={{ marginBottom: 8 }}>
+                          <button className="ghost small" type="button" onClick={() => setShowStripePaymentModal(true)}>
+                            + Add Payment Method
+                          </button>
+                        </div>
+                        <div style={{ display: 'grid', gap: 8 }}>
+                          {paymentActionMsg && <span role="status" aria-live="polite" className="tiny-note" style={{ color: '#067647' }}>{paymentActionMsg}</span>}
+                          {paymentLoadError && <div role="alert" className="error-text"><p>Saved payment methods could not be loaded. { /^(load failed|failed to fetch|network)/i.test(paymentLoadError) ? 'Check your connection and try again.' : paymentLoadError }</p><button type="button" className="ghost small" disabled={paymentSyncBusy} onClick={retryPaymentMethods}>Retry payment methods</button></div>}
+                          {(!paymentMethodsLoaded || paymentSyncBusy) && !paymentLoadError && <span role="status" className="tiny-note">Loading saved payment methods…</span>}
+                          {paymentMethodsLoaded && !paymentLoadError && !paymentSyncBusy && paymentMethods.length === 0 && <span className="tiny-note">No payment methods added yet.</span>}
+                          {!paymentLoadError && paymentMethods.map((method) => {
+                            return (
+                            <div key={method.payment_method_id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', border: '1px solid var(--line)', borderRadius: 10, padding: '8px 10px' }}>
+                              <div>
+                                <strong>{method.label || method.method_type}{method.is_valid === false ? ' — Unavailable. Add another card.' : ''}</strong>
+                                <div className="tiny-note">
+                                  {method.provider}{method.is_default ? ' • Default' : ''}
+                                </div>
+                                {(method.last4 || method.email) && (
+                                  <div className="tiny-note">{method.last4 ? `•••• ${method.last4}` : method.email}</div>
+                                )}
+                              </div>
+                              <div className="button-row">
+                                {method.is_valid !== false && !method.is_default && (
+                                  <button
+                                    className="ghost small"
+                                    type="button"
+                                    disabled={paymentBusy}
+                                    onClick={async () => {
+                                      setPaymentBusy(true)
+                                      try {
+                                        const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
+                                        await setDefaultPaymentMethodRemote({
+                                          apiBaseUrl,
+                                          apiKey: clerkEnabled ? '' : apiKey.trim(),
+                                          bearerToken,
+                                          paymentMethodId: method.payment_method_id,
+                                        })
+                                        await refreshSavedPaymentMethods('Default payment method saved. No additional save is needed. Your plan has not changed.')
+                                      } catch (err) {
+                                        setPaymentActionMsg('')
+                                        setPaymentLoadError(err?.message || 'Failed to set default method.')
+                                        setProfileSaveMsg(err.message || 'Failed to set default method.')
+                                      } finally {
+                                        setPaymentBusy(false)
+                                      }
+                                    }}
+                                  >
+                                    Set Default
+                                  </button>
+                                )}
+                                <button
+                                  className="ghost small"
+                                  type="button"
+                                  disabled={paymentDeleteBusyId === method.payment_method_id}
+                                  onClick={async () => {
+                                    const confirmed = window.confirm('Delete this payment method from both Jouft and Stripe?')
+                                    if (!confirmed) return
+                                    setPaymentActionMsg('Removing payment method...')
+                                    setPaymentDeleteBusyId(method.payment_method_id)
+                                    try {
+                                      const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
+                                      await deletePaymentMethodRemote({
+                                        apiBaseUrl,
+                                        apiKey: clerkEnabled ? '' : apiKey.trim(),
+                                        bearerToken,
+                                        paymentMethodId: method.payment_method_id,
+                                      })
+                                      await refreshSavedPaymentMethods('Payment method removed. Your plan has not changed.')
+                                    } catch (err) {
+                                      setPaymentActionMsg('')
+                                      setPaymentLoadError(err?.message || 'Failed to remove method.')
+                                      setProfileSaveMsg(err.message || 'Failed to remove method.')
+                                    } finally {
+                                      setPaymentDeleteBusyId('')
+                                    }
+                                  }}
+                                >
+                                  {paymentDeleteBusyId === method.payment_method_id ? 'Removing...' : 'Remove'}
+                                </button>
+                              </div>
+                            </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                    <div hidden={paymentsView!=='transactions'} role="tabpanel" id="payments-panel-transactions" aria-labelledby="payments-tab-transactions">
+                  {paymentsView==='transactions' && <TransactionHistory fetchPage={async cursor => {
+                    const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
+                    const {client,authContext} = createWebApiClient({apiBaseUrl,apiKey:clerkEnabled?'':apiKey.trim()})
+                    return client.get(`/v1/me/transactions${cursor?`?starting_after=${encodeURIComponent(cursor)}`:''}`,authContext(bearerToken))
+                  }} />}
+                    </div>
+                  </div>}
                   {profileSection === 'subscription' && (
                     <div style={{ marginTop: 4 }}>
                       <p className="eyebrow" style={{ marginBottom: 8 }}>Subscription</p>
@@ -7822,8 +7999,8 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                 <option value="">Add a payment method first</option>
                               ) : (
                                 paymentMethods.map((method) => (
-                                  <option key={method.payment_method_id} value={method.payment_method_id}>
-                                    {method.label || method.method_type || 'Payment method'}{method.is_default ? ' (default)' : ''}
+                                  <option key={method.payment_method_id} value={method.payment_method_id} disabled={method.is_valid === false}>
+                                    {method.label || method.method_type || 'Payment method'}{method.is_valid === false ? ' — Unavailable. Add another card.' : ''}{method.is_default ? ' (default)' : ''}
                                   </option>
                                 ))
                               )}
@@ -7831,113 +8008,10 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           </label>
                         </div>
                       ) : (
-                        <span className="tiny-note">Free plan selected. No payment method is required.</span>
+                        <span className="tiny-note">Your Free plan does not require a card. Saved cards can be used for shipping.</span>
                       )}
-                      <div style={{ marginTop: 14 }}>
                         {subscriptionError && <div id="subscription-payment-error" ref={subscriptionErrorRef} role="alert" tabIndex={-1} className="subscription-payment-error"><strong>Subscription could not be activated</strong><p>{subscriptionError}</p><p>Your selections are unchanged. Review your payment details and try again.</p></div>}
-                        <p className="eyebrow" style={{ marginBottom: 8 }}>Payment Methods ({paymentMethods.length})</p>
-                        <span className="tiny-note">Payments are fully managed by Stripe. No raw card data is collected or stored by this app.</span>
-                        <div className="button-row" style={{ marginBottom: 8 }}>
-                          <button className="ghost small" type="button" onClick={() => setShowStripePaymentModal(true)}>
-                            + Add Payment Method
-                          </button>
-                        </div>
-                        <div style={{ display: 'grid', gap: 8 }}>
-                          {paymentActionMsg && <span className="tiny-note" style={{ color: '#067647' }}>{paymentActionMsg}</span>}
-                          {paymentLoadError && <span className="tiny-note" style={{ color: '#b42318' }}>{paymentLoadError}</span>}
-                          {paymentMethods.length === 0 && <span className="tiny-note">No payment methods added yet.</span>}
-                          {paymentMethods.map((method) => {
-                            const selectedForSubscription = method.payment_method_id === selectedSubscriptionPaymentMethodId
-                            return (
-                            <div key={method.payment_method_id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', border: selectedForSubscription ? '1px solid var(--ink)' : '1px solid var(--line)', borderRadius: 10, padding: '8px 10px' }}>
-                              <div>
-                                <strong>{method.label || method.method_type}</strong>
-                                <div className="tiny-note">
-                                  {method.provider}{method.is_default ? ' • Default' : ''}{selectedForSubscription ? ' • Subscription' : ''}
-                                </div>
-                                {(method.last4 || method.email) && (
-                                  <div className="tiny-note">{method.last4 ? `•••• ${method.last4}` : method.email}</div>
-                                )}
-                              </div>
-                              <div className="button-row">
-                                {!selectedForSubscription && (
-                                  <button
-                                    className="ghost small"
-                                    type="button"
-                                    onClick={() => {
-                                      setSubscriptionSelectionDirty(true)
-                                      if(profilePaymentBeforeEditRef.current===null)profilePaymentBeforeEditRef.current=selectedSubscriptionPaymentMethodId
-                                      setSelectedSubscriptionPaymentMethodId(method.payment_method_id)
-                                    }}
-                                  >
-                                    Use for Subscription
-                                  </button>
-                                )}
-                                {!method.is_default && (
-                                  <button
-                                    className="ghost small"
-                                    type="button"
-                                    disabled={paymentBusy}
-                                    onClick={async () => {
-                                      setPaymentBusy(true)
-                                      try {
-                                        const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-                                        await setDefaultPaymentMethodRemote({
-                                          apiBaseUrl,
-                                          apiKey: clerkEnabled ? '' : apiKey.trim(),
-                                          bearerToken,
-                                          paymentMethodId: method.payment_method_id,
-                                        })
-                                        await reloadProfileTabAfterSuccess('Default payment method updated.')
-                                        setPaymentActionMsg('Default payment method updated.')
-                                      } catch (err) {
-                                        setPaymentActionMsg('')
-                                        setPaymentLoadError(err?.message || 'Failed to set default method.')
-                                        setProfileSaveMsg(err.message || 'Failed to set default method.')
-                                      } finally {
-                                        setPaymentBusy(false)
-                                      }
-                                    }}
-                                  >
-                                    Set Default
-                                  </button>
-                                )}
-                                <button
-                                  className="ghost small"
-                                  type="button"
-                                  disabled={paymentDeleteBusyId === method.payment_method_id}
-                                  onClick={async () => {
-                                    const confirmed = window.confirm('Delete this payment method from both Jouft and Stripe?')
-                                    if (!confirmed) return
-                                    setPaymentActionMsg('Removing payment method...')
-                                    setPaymentDeleteBusyId(method.payment_method_id)
-                                    try {
-                                      const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-                                      await deletePaymentMethodRemote({
-                                        apiBaseUrl,
-                                        apiKey: clerkEnabled ? '' : apiKey.trim(),
-                                        bearerToken,
-                                        paymentMethodId: method.payment_method_id,
-                                      })
-                                      await reloadProfileTabAfterSuccess('Payment method removed.')
-                                      setPaymentActionMsg('Payment method removed.')
-                                    } catch (err) {
-                                      setPaymentActionMsg('')
-                                      setPaymentLoadError(err?.message || 'Failed to remove method.')
-                                      setProfileSaveMsg(err.message || 'Failed to remove method.')
-                                    } finally {
-                                      setPaymentDeleteBusyId('')
-                                    }
-                                  }}
-                                >
-                                  {paymentDeleteBusyId === method.payment_method_id ? 'Removing...' : 'Remove'}
-                                </button>
-                              </div>
-                            </div>
-                            )
-                          })}
-                        </div>
-                      </div>
+                      <p><button className="ghost small" type="button" onClick={() => {setPaymentsView('methods');setProfileSaveMsg('');setProfileSection('transactions')}}>Manage payment methods in Payments</button></p>
                     </div>
                   )}
                   {profileSection === 'shipping' && (
@@ -8037,11 +8111,14 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                   )}
                 </div>
               </div>
-              {profileSection !== 'security' && <div className="button-row" style={{ marginTop: 12 }}>
+              {!['security','transactions'].includes(profileSection) && <div className="button-row" style={{ marginTop: 12 }}>
+                {!(profileSection === 'subscription' && subscriptionSelectionIsCurrent) && <>
                 <button
                   className="ghost small"
                   type="button"
                   onClick={async () => {
+                    profileSaveFailedRef.current=false
+                    setEmailPreference(p => ({ ...p, draft: p.saved }))
                     setProfileSaveMsg('')
                     setProfileHydrationError('')
                     setShippingEditOpen(false)
@@ -8060,8 +8137,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                 <button
                   className={profileSection === 'subscription' && subscriptionSelectionIsCurrent ? 'primary disabled' : 'primary'}
                   type="button"
-                  disabled={profileSaving || (profileSection === 'subscription' && subscriptionSelectionIsCurrent)}
+                  disabled={profileSaving || (profileSection === 'general' && !profileHasChanges()) || (profileSection === 'subscription' && subscriptionSelectionIsCurrent)}
                   onClick={async () => {
+                    profileSaveFailedRef.current=false
                     setProfileSaving(true)
                     setProfileSaveMsg('Saving…')
                     try {
@@ -8084,6 +8162,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         await reloadProfileTabAfterSuccess(profileSection==='style'?'Preferences saved.':profileSection==='shipping'?'Shipping addresses saved.':'Account saved.')
                       }
                     } catch (err) {
+                      profileSaveFailedRef.current=true
                       if (profileSection === 'subscription') {
                         setProfileSection('subscription')
                         setSubscriptionError(err.message || 'Payment was not processed. Please update your payment details.')
@@ -8093,12 +8172,11 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                   }}
                 >
                   {profileSaving ? 'Saving…' : profileSection === 'subscription'
-                    ? (subscriptionSelectionIsCurrent
-                      ? 'Subscription Active'
-                      : (hasActiveSubscription ? 'Update Subscription' : (selectedSubscriptionPlanIsPaid ? 'Activate Subscription' : 'Use Free Plan')))
-                    : profileSection==='style'?'Save preferences':profileSection==='shipping'?'Save addresses':'Save account'}
+                    ? subscriptionAction.label
+                    : profileSection==='style'?'Save preferences':profileSection==='shipping'?'Save addresses':'Save Account'}
                 </button>
-                <span className="tiny-note" role="status">{profileSaveMsg || (profileHasChanges()?'Unsaved changes':'Your saved settings')}</span>
+                </>}
+                <span className="tiny-note" role="status">{profileSaveMsg || (profileSection==='subscription' && subscriptionSelectionIsCurrent ? 'No subscription changes to save. Payment methods are saved separately.' : profileSection==='subscription' && subscriptionAction.changed ? 'Subscription change pending. Saved cards do not need another save.' : profileHasChanges()?'Unsaved changes':'Your saved settings')}</span>
               </div>}
               </>
               )}
@@ -8241,15 +8319,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         </select>
                       </label>
                       <ListingSubcategorySelector category={category} value={subcategory} onChange={setSubcategory} />
-                      <label>
-                        <span>Your condition assessment</span>
-                        <select value={userCondition} onChange={(e) => setUserCondition(e.target.value)} required>
-                          <option value="">Select condition</option>
-                          <option value="NewWithTags">New with Tags</option>
-                          <option value="New">New</option>
-                          <option value="LikeNew">Like New</option>
-                        </select>
-                      </label>
+                      <ListingConditionSelector value={userCondition} onChange={setUserCondition} />
                       <ListingSizeSelector
                         brand={modalEditingListing?.analysis?.brand?.name || modalEditingListing?.brand || analysisResult?.brand?.name || ''}
                         category={category || modalEditingListing?.category || ''} subcategory={subcategory} title={itemTitle}
@@ -8349,13 +8419,13 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           </div>
                         )}
                         <VisualConditionDebug assessment={modalEditingListing.analysis.item_profile?.visual_condition_assessment} />
-                        {modalEditingListing.analysis.valuation ? (
+                        {hasAdminRole && (modalEditingListing.analysis.valuation ? (
                           <div className="valuation-band">
-                            <div><span>Estimated value</span><strong>{money(modalEditingListing.analysis.valuation.estimated_value)}</strong></div>
+                            <div><span>Estimated value</span><strong>{itemMoney(modalEditingListing.analysis.valuation.estimated_value)}</strong></div>
                             <div><span>Range</span><strong>{money(modalEditingListing.analysis.valuation.range_low)} - {money(modalEditingListing.analysis.valuation.range_high)}</strong></div>
                             <div><span>Valuation confidence</span><strong>{confidenceLabel(modalEditingListing.analysis.valuation.confidence)}</strong></div>
                           </div>
-                        ) : <p className="muted-text">No valuation returned yet.</p>}
+                        ) : <p className="muted-text">No valuation returned yet.</p>)}
                       </article>
                       </section>
                     )}
@@ -8427,7 +8497,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     <h2>{reviewListing.title || 'Untitled listing'}</h2>
                     <p className="editorial-byline">By {ownerFirstName(reviewListing.owner, 'Member')}</p>
                     <dl className="listing-review-facts">
-                      <div><dt>Price</dt><dd>{money(reviewListing.estimatedValue)}</dd></div>
+                      {hasAdminRole && <div><dt>Estimated value</dt><dd>{itemMoney(reviewListing.estimatedValue)}</dd></div>}
                       <div><dt>Condition</dt><dd>{displayConditionLabel(reviewListing.condition)}</dd></div>
                       <div><dt>Size</dt><dd>{listingDisplaySize(reviewListing)}</dd></div>
                     </dl>
@@ -8436,7 +8506,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       <p className="listing-review-description">{reviewDescription(getListingDescription(reviewListing), {
                         title: reviewListing.title, brand: reviewListing.brand,
                         condition: displayConditionLabel(reviewListing.condition), size: reviewListing.size,
-                        price: money(reviewListing.estimatedValue), model: reviewListing.analysis?.item_profile?.model_identification?.name,
+                        price: itemMoney(reviewListing.estimatedValue), model: reviewListing.analysis?.item_profile?.model_identification?.name,
                       }) || 'No additional description provided.'}</p>
                     </div>
                     {analysisError && <p className="error-text">{analysisError}</p>}
@@ -8536,9 +8606,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                 <div className="listing-grid market-listing-grid market-editorial-grid closet-match-results">
                   {marketplaceMatchesForClosetTarget.map((item) => {
                     const baseValue = Number(item.estimatedValue || 0)
-                    const myTradeCandidates = myListings
-                      .filter((mine) => String(mine.status || '').toLowerCase() === 'active')
-                      .filter((mine) => Math.abs(Number(mine.estimatedValue || 0) - baseValue) <= Math.max(50, baseValue * 0.3))
+                    const myTradeCandidates = getCrossOwnerMatches(item)
                     return (
                       <ListingCard
                         key={item.id}
@@ -8558,7 +8626,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
             </section>
           )}
 
-          {activeTab === 'trade_details' && <TradeDetails details={tradeDetails.id===(new URLSearchParams(window.location.search).get('offer')||'')?tradeDetails:{loading:true}} onBack={()=>navigateBack('inbox')} onRetry={()=>setTradeDetailsRetry(value=>value+1)} onListing={openTradeDetailListing} onLabel={openShippingLabel} />}
+          {activeTab === 'trade_details' && <TradeDetails details={tradeDetails.id===(new URLSearchParams(window.location.search).get('offer')||'')?tradeDetails:{loading:true}} onBack={()=>navigateBack('inbox')} onRetry={()=>setTradeDetailsRetry(value=>value+1)} onListing={openTradeDetailListing} onLabel={openShippingLabel} shippingBusy={Boolean(shippingPurchaseBusyOffer)} onGetLabel={async()=>{try{await createShippingLabelsForOffer(tradeDetails.offer.offer_id);setTradeDetailsRetry(value=>value+1)}catch(err){setSavedListingNotice(err.message||'Failed to get shipping label.')}}} />}
           {activeTab === 'inbox' && (
             <section className="panel">
 	              <div className="panel-header">
@@ -8580,7 +8648,6 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     const bothAccepted = Boolean(offer.accepted_by_from) && Boolean(offer.accepted_by_to)
                     const canReceiverAccept = !isSender
                     const { items: offerShipments, loaded: hasLoadedShipments, hasLabel: hasShippingLabel } = inboxShippingState(shippingLabelsByOffer[offer.offer_id])
-                    const hasShipments = hasLoadedShipments && offerShipments.length > 0
                     const selectableAddresses = completeProfileShippingAddresses
                     const selectedAddressId = offerReceiveAddressById[offer.offer_id] || (selectableAddresses.length === 1 ? selectableAddresses[0].id : '')
                     const selectedAddress = selectableAddresses.find((a) => a.id === selectedAddressId) || null
@@ -8593,38 +8660,21 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     const acceptanceIssue = offer.status === 'proposed' ? tradeAcceptanceIssue(offer, offeredChoices.find(listing => listingRecordId(listing) === selectedOfferedListingId)) : null
                     const quote = shippingQuoteByOffer[offer.offer_id]
                     const offerActionBusy = offerActionBusyById[offer.offer_id] || ''
-                    const targetThumbs = (Array.isArray(offer.target_listing?.images) && offer.target_listing.images.length > 0
-                      ? offer.target_listing.images
-                      : [offer.target_listing?.image].filter(Boolean)
-                    ).slice(0, 4)
-                    const targetHero = targetThumbs[0] || null
+                    const selectedExchangeListing = offeredChoices.find(item => listingRecordId(item) === selectedOfferedListingId) || offer.offered_listing || null
+                    const confirmed = ['accepted', 'completed', 'finished', 'delivered'].includes(String(offer.status || '').toLowerCase()) || bothAccepted
+                    const participant = offerParticipantName(offer, isSender ? 'to' : 'from')
+                    const eyebrow = ['requested', 'pending'].includes(String(offer.status || '').toLowerCase())
+                      ? (isSender ? `You requested ${participant}’s item` : `${participant} requested your item`)
+                      : offer.status === 'proposed' ? (isSender ? `${participant} selected an exchange item` : 'You selected an exchange item')
+                      : `Trade with ${participant}`
                     return (
-                    <article key={offer.offer_id} id={`trade-${offer.offer_id}`} style={{ scrollMarginTop: 100 }} className="inbox-editorial-card">
-                      <div className="inbox-editorial-frame">
-                        <div className="inbox-editorial-media">
-                          <button type="button" className="inbox-target-hero" onClick={() => openTradeDetailListing(offer.target_listing || null)}>
-                            {targetHero ? (
-                              <img src={targetHero} alt={offer.target_listing?.title || 'Your listing'} />
-                            ) : (
-                              <span className="inbox-target-fallback">No image</span>
-                            )}
-                            <span className="inbox-target-chip">{isSender ? 'Requested item' : 'Your item'}</span>
-                          </button>
-                        </div>
-                        <div className="inbox-editorial-content">
-                          <div className="inbox-editorial-head">
-                            <p className="eyebrow">{isSender ? 'Your trade request' : 'Incoming trade request'}</p>
-                            <span className={`inbox-status-pill inbox-status-${String(offer.status || '').toLowerCase() || 'pending'}`}>{tradeOfferStatusMessage(offer, isSender, offerParticipantName(offer, isSender ? 'to' : 'from'), offerShipments)}</span>
-                          </div>
-                          <h3 className="inbox-editorial-title">
-                            {['requested', 'pending'].includes(String(offer.status).toLowerCase())
-                              ? (isSender ? `You requested ${offer.target_listing?.title || 'an item'}` : `${offerParticipantName(offer, 'from')} wants your ${offer.target_listing?.title || 'item'}`)
-                              : offer.status === 'proposed'
-                                ? (isSender ? `${offerParticipantName(offer, 'to')} selected an exchange item` : 'You selected an exchange item')
-                                : `${offer.target_listing?.title || 'Requested item'} ↔ ${offeredChoices.find(item=>listingRecordId(item)===selectedOfferedListingId)?.title || offer.offered_listing?.title || 'Exchange item'}`}
-                          </h3>
-                          <p className="inbox-editorial-subtitle">{offer.target_listing?.brand || 'Unknown brand'} · Size {listingDisplaySize(offer.target_listing)} · {displayConditionLabel(offer.target_listing?.condition)} · Est. {money(offer.target_listing?.estimated_value)}</p>
-                          <div className="button-row inbox-editorial-actions"><button type="button" className="ghost small" onClick={()=>navigateToRoute('trade_details',`${tabHref('trade_details')}&offer=${encodeURIComponent(offer.offer_id)}`)}>View trade details</button></div>
+                    <TradeTile key={offer.offer_id} offerId={offer.offer_id} status={offer.status}
+                      statusLabel={tradeOfferStatusMessage(offer, isSender, participant, offerShipments)}
+                      eyebrow={eyebrow} title={offer.target_listing?.title || 'Requested item'}
+                      subtitle={<>{offer.target_listing?.brand || 'Unknown brand'} · Size {listingDisplaySize(offer.target_listing)} · {displayConditionLabel(offer.target_listing?.condition)}{offer.target_listing?.estimated_value != null ? ` · ${itemMoney(offer.target_listing.estimated_value)}` : ''}</>}
+                      targetListing={offer.target_listing} exchangeListing={selectedExchangeListing}
+                      isSender={isSender} confirmed={confirmed} onOpenListing={openTradeDetailListing}>
+                          {tradeOfferDetailsAction(offer) && <div className="button-row inbox-editorial-actions"><button type="button" className="ghost small" onClick={()=>navigateToRoute('trade_details',`${tabHref('trade_details')}&offer=${encodeURIComponent(offer.offer_id)}`)}>{tradeOfferDetailsAction(offer)}</button></div>}
                           {['requested', 'pending'].includes(String(offer.status || '').toLowerCase()) && !isSender ? (
                             <div className="button-row inbox-editorial-actions">
                               <button className="primary" type="button" onClick={() => loadProposalCandidates(offer.offer_id)} disabled={Boolean(offerActionBusy)}>
@@ -8649,9 +8699,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                               <button className="ghost" type="button" onClick={() => respondToOffer(offer.offer_id, 'declined')} disabled={Boolean(offerActionBusy)}>Decline</button>
                             </div>
                           ) : null}
-                          {['requested', 'pending'].includes(String(offer.status).toLowerCase()) && isSender && <p className="inbox-waiting-note">Waiting for them to choose an item from your eligible listings.</p>}
-                          {offer.status === 'proposed' && !isSender && <p className="inbox-waiting-note">Selection sent. Waiting for the sender to review and accept.</p>}
-                          {quote?.amount && ['proposed', 'accepted'].includes(offer.status) ? (
+                          {quote?.amount && offer.status === 'proposed' ? (
                             <p className="tiny-note inbox-flow-note">
                               Quote: {quote.currency || 'USD'} {quote.amount} • {quote.carrier || 'USPS'} {quote.service_level || ''}
                             </p>
@@ -8661,14 +8709,9 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                               {!hasLoadedShipments ? (
                                 <p className="tiny-note inbox-flow-note">Loading shipping labels...</p>
                               ) : null}
-                              {hasShipments && (
-                                <div className="inbox-label-list">
-                                  {offerShipments.map((s) => {
-                                    const hasLabelUrl = Boolean(String(s.label_url || '').trim())
-                                    const shipmentStatus = String(s.status || '').toLowerCase()
-                                    const unavailableMessage = shipmentStatus === 'awaiting_shippo_config'
-                                      ? 'Shipping labels are not configured on the server yet.'
-                                      : 'Carrier label is not available yet.'
+                              {hasShippingLabel && (
+                                <details className="trade-tile-shipping"><summary>Shipping label and tracking</summary><div className="inbox-label-list">
+                                  {downloadableShippingLabels(offerShipments).map((s) => {
                                     return (
                                       <div key={s.shipment_id} className="inbox-label-card">
                                         <strong>{s.carrier} • {s.service_level}</strong>
@@ -8681,40 +8724,33 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                         {s.tracking_eta ? <div className="tiny-note">Estimated delivery: {s.tracking_eta}</div> : null}
                                         <div className="tiny-note">From: {s.from_name || 'n/a'} • {s.from_city || ''} {s.from_state || ''}</div>
                                         <div className="tiny-note">To: {s.to_name || 'n/a'} • {s.to_city || ''} {s.to_state || ''}</div>
-                                        {!hasLabelUrl ? <div className="tiny-note">{unavailableMessage}</div> : null}
-                                        <button type="button" className="ghost small" disabled={!hasLabelUrl} onClick={() => openShippingLabel(s)}>
-                                          {hasLabelUrl ? 'Download label' : 'Label unavailable'}
+                                        <button type="button" className="ghost small" onClick={() => openShippingLabel(s)}>
+                                          Download label
                                         </button>
                                       </div>
                                     )
                                   })}
-                                </div>
+                                </div></details>
                               )}
-                              <div className="button-row inbox-editorial-actions">
+                              {!hasShippingLabel && <div className="button-row inbox-editorial-actions">
                                 <button
                                   className="ghost small"
                                   type="button"
                                   disabled={!hasLoadedShipments || Boolean(shippingPurchaseBusyOffer)}
                                   onClick={async () => {
                                     try {
-                                      if (hasShippingLabel) {
-                                        const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-                                        const response = await fetchShippingLabelsRemote({ apiBaseUrl, apiKey: clerkEnabled ? '' : apiKey.trim(), bearerToken, offerId: offer.offer_id })
-                                        setShippingLabelsByOffer(prev => ({ ...prev, [offer.offer_id]: response.shipments || [] }))
-                                      } else await createShippingLabelsForOffer(offer.offer_id)
+                                      await createShippingLabelsForOffer(offer.offer_id)
                                     } catch (err) {
                                       setSavedListingNotice(err.message || 'Failed to load shipping labels.')
                                     }
                                   }}
                                 >
-                                  {shippingPurchaseBusyOffer === offer.offer_id ? 'Preparing shipping label…' : !hasLoadedShipments ? 'Loading shipping labels…' : hasShippingLabel ? 'Reload label status' : 'Get shipping label'}
+                                  {shippingPurchaseBusyOffer === offer.offer_id ? 'Preparing shipping label…' : !hasLoadedShipments ? 'Loading shipping labels…' : 'Get shipping label'}
                                 </button>
-                              </div>
+                              </div>}
                             </div>
                           )}
-                        </div>
-                      </div>
-                    </article>
+                    </TradeTile>
                   )})}
                 </div>
               )}
@@ -8807,7 +8843,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                                 <h3>{item.title || 'Untitled listing'}</h3>
                                 <p className="editorial-byline">BY {ownerFirstName(item.owner, 'Member')}</p>
                                 <p className="editorial-meta">
-                                  EST. {money(item.estimatedValue)} · {String(item.brand || 'Unknown').toUpperCase()} · {displayConditionLabel(item.condition).toUpperCase()} · SIZE {String(item.size || 'N/A').toUpperCase()}
+                                  {itemMoney(item.estimatedValue)} {String(item.brand || 'Unknown').toUpperCase()} · {displayConditionLabel(item.condition).toUpperCase()} · SIZE {String(item.size || 'N/A').toUpperCase()}
                                 </p>
                               </div>
                               <div className="market-selected-actions">
@@ -8924,9 +8960,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                         const matchPreviewListings = similarMatches
                           .map((candidate) => ({ candidate, thumb: getListingGallery(candidate)[0] }))
                           .filter((entry) => Boolean(entry.thumb))
-                        const myTradeCandidates = myListings
-                          .filter((mine) => String(mine.status || '').toLowerCase() === 'active')
-                          .filter((mine) => Math.abs(Number(mine.estimatedValue || 0) - baseValue) <= Math.max(50, baseValue * 0.3))
+                        const myTradeCandidates = getCrossOwnerMatches(item)
                         return (
                           <ListingCard
                             key={item.id}
@@ -9000,7 +9034,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     ) : null}
                     <h3>{tradeComposerTarget.title}</h3>
                     <p className="tiny-note">{tradeComposerTarget.brand || 'Unknown brand'} • {tradeComposerTarget.condition || 'Unknown condition'} • {tradeComposerTarget.city || 'Unknown city'}</p>
-                    <div className="value-chip">{money(tradeComposerTarget.estimatedValue)}</div>
+                    <div className="value-chip">{itemMoney(tradeComposerTarget.estimatedValue)}</div>
                     <div className="button-row trade-target-actions">
                       <button className="ghost small" type="button" onClick={() => openTradeDetailListing(tradeComposerTarget)}>View details</button>
                     </div>
@@ -9022,23 +9056,23 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                             )}
                             <span className="trade-offer-row-text">
                               <strong>{x.title}</strong>
-                              <small>{money(x.estimatedValue)}</small>
+                              <small>{itemMoney(x.estimatedValue)}</small>
                             </span>
                           </div>
                         )
                       })}
                       {tradeOfferCandidates.length === 0 && (
                         <p className="tiny-note trade-empty-note">
-                          No eligible listings found. Offer candidates must match brand and be within price band.
+                          No eligible listings found. Candidates must meet the trade eligibility rules.
                         </p>
                       )}
                     </div>
                     <div className="trade-offer-metrics">
                       <p className="tiny-note trade-metric-line">
-                        Selected choices: {selectedTradeOfferListings.length} • Target: {money(composerTargetValue)}
+                        Selected choices: {selectedTradeOfferListings.length}
                       </p>
                     <p className={composerWithinBand ? 'ok-text trade-band-line' : 'error-text trade-band-line'}>
-                      {composerWithinBand ? 'Each selected item is within the 30% trade band' : 'Select at least one item within the 30% trade band'}
+                      {composerWithinBand ? 'Selected items are eligible for this trade' : 'Select at least one eligible item'}
                     </p>
                     </div>
                     {tradeOfferError ? <p className="error-text">{tradeOfferError}</p> : null}
@@ -9055,6 +9089,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
             </section>
           )}
 
+          {activeTab === 'style_recommendations' && hasAdminRole && !impersonation && <AdminStyleRecommendations apiBaseUrl={apiBaseUrl} getBearerToken={getAdminBearerToken || getBearerToken} />}
           {activeTab === 'admin' && hasAdminRole && (
             <section className="panel admin-workspace">
               <div className="panel-header">
@@ -9287,7 +9322,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                 <small>{listingChatListing.brand || 'Unknown brand'}</small>
                 <strong>{listingChatListing.title || 'Listing draft'}</strong>
                 <span>{listingChatListing.category || category} · {listingChatListing.size || itemSize || 'Size not provided'} · {displayConditionLabel(listingChatListing.condition || userCondition)}</span>
-                {Number(listingChatListing.estimatedValue || 0) > 0 && <span>Estimated trade value: {money(listingChatListing.estimatedValue)}</span>}
+                {Number(listingChatListing.estimatedValue || 0) > 0 && <span>Estimated trade value: {itemMoney(listingChatListing.estimatedValue)}</span>}
                 {listingChatListing.description && <p>{listingChatListing.description}</p>}
                 {listingChatListing.generatedImages?.[0] && <figure className="app-assistant-generated-preview"><img src={listingChatListing.generatedImages[0]} alt={`AI-generated mannequin preview for ${listingChatListing.title || 'listing'}`} /><figcaption>{MANNEQUIN_DISCLAIMER}</figcaption></figure>}
                 <p>Tell me what you'd like to change, or say “publish it” when everything looks right.</p>
@@ -9374,7 +9409,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                           <h3>{tradeDetailListing.title || 'Untitled listing'}</h3>
                           <p className="editorial-byline">BY {ownerFirstName(ownerName, 'Member')}</p>
                           <p className="editorial-meta">
-                            EST. {money(detailValue)} · {String(tradeDetailListing.brand || 'Unknown').toUpperCase()} · {displayConditionLabel(tradeDetailListing.condition).toUpperCase()} · SIZE {String(tradeDetailListing.size || 'N/A').toUpperCase()}
+                            {itemMoney(detailValue)} {String(tradeDetailListing.brand || 'Unknown').toUpperCase()} · {displayConditionLabel(tradeDetailListing.condition).toUpperCase()} · SIZE {String(tradeDetailListing.size || 'N/A').toUpperCase()}
                           </p>
                         </div>
                         <div className="market-selected-actions">
@@ -9492,7 +9527,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                       </div>
                     )}
                     <div className="market-match-body">
-                      <strong>{money(sim.estimatedValue)}</strong>
+                      <strong>{itemMoney(sim.estimatedValue)}</strong>
                       <p>{sim.title || 'Untitled item'}</p>
                       <small>{sim.brand || 'Unknown brand'} • {sim.condition || 'Unknown condition'} • {sim.city || 'Unknown city'}</small>
                       <div className="listing-actions">
@@ -9612,15 +9647,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                 </select>
               </label>
               <ListingSubcategorySelector category={category} value={subcategory} onChange={setSubcategory} />
-              <label className="listing-modal-field">
-                <span>Your condition assessment</span>
-                <select value={userCondition} onChange={(e) => setUserCondition(e.target.value)} required>
-                  <option value="">Select condition</option>
-                  <option value="NewWithTags">New with Tags</option>
-                  <option value="New">New</option>
-                  <option value="LikeNew">Like New</option>
-                </select>
-              </label>
+              <ListingConditionSelector value={userCondition} onChange={setUserCondition} />
               <ListingSizeSelector brand={analysisResult?.brand?.name || ''} category={category} subcategory={subcategory} title={itemTitle} value={itemSize} onChange={setItemSize} sizeDetails={itemSizeDetails} onSizeDetailsChange={setItemSizeDetails} fallbackOptions={sizeOptionsForCategory(category)} sourceUrl={brandSizeChartUrl(analysisResult?.brand?.name, category)} />
               </>}
             </div>}
@@ -9757,7 +9784,7 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                             </div>
                           </div>
                           {message.role === 'assistant' && /review (?:the summary|everything)/i.test(message.content) && <div className="listing-chat-turn assistant"><span className="listing-chat-avatar" aria-hidden="true"><LogoJ small /></span><div className="listing-chat-captured"><strong>Here’s what I have so far</strong><span>Category: {category ? category.charAt(0).toUpperCase() + category.slice(1) : 'I still need this'}</span><span>Condition: {displayConditionLabel(userCondition) || 'I still need this'}</span><span>Size: {itemSize || 'I still need this'}</span></div></div>}
-                          {message.role === 'assistant' && message.content.startsWith('Your analysis is ready') && listingChatListing && <div className="listing-chat-result">{getListingGallery(listingChatListing)[0] && <img src={getListingGallery(listingChatListing)[0]} alt={listingChatListing.title || 'Analyzed item'} />}<div><small>{listingChatListing.brand || 'Unknown brand'}</small><strong>{listingChatListing.title || 'Listing draft'}</strong><span>{listingChatListing.category || category} · {listingChatListing.size || itemSize || 'Size not provided'} · {displayConditionLabel(listingChatListing.condition || userCondition)}</span>{Number(listingChatListing.estimatedValue || 0) > 0 && <span>Estimated trade value: {money(listingChatListing.estimatedValue)}</span>}{listingChatListing.description && <p>{listingChatListing.description}</p>}</div></div>}
+                          {message.role === 'assistant' && message.content.startsWith('Your analysis is ready') && listingChatListing && <div className="listing-chat-result">{getListingGallery(listingChatListing)[0] && <img src={getListingGallery(listingChatListing)[0]} alt={listingChatListing.title || 'Analyzed item'} />}<div><small>{listingChatListing.brand || 'Unknown brand'}</small><strong>{listingChatListing.title || 'Listing draft'}</strong><span>{listingChatListing.category || category} · {listingChatListing.size || itemSize || 'Size not provided'} · {displayConditionLabel(listingChatListing.condition || userCondition)}</span>{Number(listingChatListing.estimatedValue || 0) > 0 && <span>Estimated trade value: {itemMoney(listingChatListing.estimatedValue)}</span>}{listingChatListing.description && <p>{listingChatListing.description}</p>}</div></div>}
                           {message.role === 'assistant' && /^(I found|I did not find)/.test(message.content) && listingChatStage === 'published' && <div className="listing-chat-workflow-card"><strong>{listingChatMatches.length ? `${listingChatMatches.length} potential ${listingChatMatches.length === 1 ? 'match' : 'matches'} found` : 'Your listing is live'}</strong><p>{listingChatMatches.length ? 'Tell me which item you like by number or title.' : 'No close matches are available yet. We’ll keep matching it as marketplace inventory changes.'}</p>{listingChatMatches.length > 0 && <div className="listing-chat-match-grid">{listingChatMatches.slice(0, 3).map((match, matchIndex) => <article key={match.id || match.listing_id}>{getListingGallery(match)[0] && <img src={getListingGallery(match)[0]} alt={match.title || 'Matched item'} />}<div><small>Match {matchIndex + 1} · {match.brand || 'Unknown brand'}</small><strong>{match.title || 'Matched listing'}</strong><span>{match.size || 'Size not provided'} · {displayConditionLabel(match.condition)}</span></div></article>)}</div>}<button className="primary small" type="button" onClick={() => { setShowCreateListingModal(false); navigateToTab('portfolio') }}>View in My Closet</button></div>}
                         </Fragment>
                       )
@@ -9873,13 +9900,15 @@ function MarketplaceWorkspace({ session, profileData = null, onLogout, clerkEnab
                     })
                     if (result?.error) throw new Error(result.error.message || 'Failed to save payment method.')
                     const bearerToken = clerkEnabled && getBearerToken ? await getBearerToken() : null
-                    await syncStripePaymentMethodsRemote({
+                    const savedMethods = await syncStripePaymentMethodsRemote({
                       apiBaseUrl,
                       apiKey: clerkEnabled ? '' : apiKey.trim(),
                       bearerToken,
                     })
-                    await reloadProfileTabAfterSuccess('Payment method added via Stripe.')
-                    setPaymentActionMsg('Payment method added.')
+                    applyPaymentMethods(savedMethods)
+                    setPaymentLoadError('')
+                    setProfileSaveMsg('')
+                    setPaymentActionMsg('Payment method saved. No additional save is needed. Your plan has not changed.')
                     setShowStripePaymentModal(false)
                   } catch (err) {
                     setPaymentActionMsg('')
@@ -10203,13 +10232,13 @@ function ListingCard({ item, own = false, onEditDraft = null, onReviewListing = 
             </div>
             {own ? (
               <p className="editorial-meta closet-card-meta">
-                {money(item.estimatedValue)} · SIZE {sizeLabel.toUpperCase()} · {conditionLabel.toUpperCase()}
+                {itemMoney(item.estimatedValue)} · SIZE {sizeLabel.toUpperCase()} · {conditionLabel.toUpperCase()}
               </p>
             ) : (
               <>
                 <p className="editorial-byline">BY {ownerFirstName(item.owner, 'Member')}</p>
                 <p className="editorial-meta">
-                  {money(item.estimatedValue)} · SIZE {sizeLabel.toUpperCase()} · {conditionLabel.toUpperCase()}
+                  {itemMoney(item.estimatedValue)} · SIZE {sizeLabel.toUpperCase()} · {conditionLabel.toUpperCase()}
                 </p>
               </>
             )}
@@ -10278,7 +10307,7 @@ function ListingCard({ item, own = false, onEditDraft = null, onReviewListing = 
           <>
             <div className="listing-head">
               <h3>{item.title}</h3>
-              <div className="value-chip">{money(item.estimatedValue)}</div>
+              <div className="value-chip">{itemMoney(item.estimatedValue)}</div>
             </div>
             <div className="listing-scan-row">
               <span>{brandLabel}</span>
@@ -10547,7 +10576,7 @@ function AdminTradeListingPreview({ listing, label, selected = false }) {
         <p className="eyebrow">{label}{selected ? ' Accepted' : ''}</p>
         <strong>{listing?.title || 'Listing unavailable'}</strong>
         <small>
-          {listing?.brand || 'Unknown brand'} • {displayConditionLabel(listing?.condition)} • {money(listing?.estimated_value ?? listing?.estimatedValue)}
+          {listing?.brand || 'Unknown brand'} • {displayConditionLabel(listing?.condition)} • {itemMoney(listing?.estimated_value ?? listing?.estimatedValue)}
         </small>
         <AdminAuthRiskSummary risk={authRisk} flags={authFlags} listing={listing} />
       </div>
@@ -10556,7 +10585,7 @@ function AdminTradeListingPreview({ listing, label, selected = false }) {
 }
 
 function adminAuthRiskDetailsFromFlags(flags, listing = null) {
-  const uniqueFlags = Array.from(new Set((Array.isArray(flags) ? flags : []).map((flag) => String(flag || '').trim()).filter(Boolean)))
+  const uniqueFlags = Array.from(new Set((Array.isArray(flags) ? flags : []).map((flag) => String(flag || '').trim()).filter(flag=>flag && flag!=='high_value_without_label_ocr')))
   return uniqueFlags.map((flag) => {
     if (flag.startsWith('authenticity_')) {
       const verdict = flag.replace(/^authenticity_/, '')
@@ -10586,14 +10615,8 @@ function adminAuthRiskDetailsFromFlags(flags, listing = null) {
         evidence: `admin_flag=${flag}`,
       }
     }
-    if (flag === 'high_value_without_label_ocr') {
-      return {
-        code: flag,
-        severity: 'medium',
-        title: 'High-value item without label OCR evidence',
-        description: 'The item is high value, but no label OCR evidence was captured. Admin should request or review close-up label/authentication images.',
-        evidence: `estimated_value=${listing?.estimated_value ?? listing?.estimatedValue ?? 'unknown'}; label_ocr=missing`,
-      }
+    if (flag === 'condition_discrepancy') {
+      return {code:flag,severity:'medium',title:'User condition differs from Gemini’s visual assessment',description:'Compare the user’s selected condition with Gemini’s saved visual findings.',evidence:`User condition: ${listing?.condition||'Not specified'}`}
     }
     return {
       code: flag,
@@ -10606,19 +10629,27 @@ function adminAuthRiskDetailsFromFlags(flags, listing = null) {
 }
 
 function AdminAuthRiskSummary({ risk, flags = [], listing = null }) {
-  const structuredItems = Array.isArray(risk) ? risk.filter(Boolean) : []
+  const structuredItems = Array.isArray(risk) ? risk.filter(item=>item && item.code!=='high_value_without_label_ocr') : []
   const items = structuredItems.length > 0 ? structuredItems : adminAuthRiskDetailsFromFlags(flags, listing)
+  const review=listing?.admin_ai_review
+  const verdictLabels={likely_authentic:'Likely authentic',likely_counterfeit:'Likely counterfeit',inconclusive:'Inconclusive',not_assessed:'Not assessed'}
+  const assessment=<div className="admin-gemini-review">
+    <p><strong>Gemini authenticity: {review?.provider==='gemini'?(verdictLabels[review.verdict]||review.verdict?.replace(/_/g,' ')||'Not assessed'):'Not assessed'}</strong>{review?.confidence!=null && review.provider==='gemini'?` · ${Math.round(review.confidence*100)}% confidence`:''}</p>
+    {review?.provider==='gemini' && <><p>AI screening assessment, not definitive authentication.</p>{review.reasons?.length>0&&<ul>{review.reasons.map((text,index)=><li key={index}>{text}</li>)}</ul>}{review.required_checks?.length>0&&<p>Recommended checks: {review.required_checks.join('; ')}</p>}
+    <p>User condition: {review.declared_condition||'Not specified'} · Gemini visual wear: {review.wear_level||'unclear'} · Condition tier: {review.pricing_tier?.replace(/_/g,' ')||'unclear'}</p>{review.condition_evidence?.length>0&&<p>Visual evidence: {review.condition_evidence.join('; ')}</p>}</>}
+  </div>
   if (items.length === 0) {
     return (
       <div className="admin-auth-risk-summary clear">
-        <strong>Auth risk: No active flags</strong>
-        <p>No current admin authentication risk rules were triggered for this listing.</p>
+        <strong>Authenticity &amp; condition: No active review flags</strong>
+        {assessment}
       </div>
     )
   }
   return (
     <div className="admin-auth-risk-summary">
-      <strong>Auth risk factors</strong>
+      <strong>Authenticity &amp; condition review</strong>
+      {assessment}
       {items.map((item, idx) => (
         <div key={`${item.code || 'risk'}-${idx}`} className={`admin-auth-risk-item severity-${String(item.severity || 'medium').toLowerCase()}`}>
           <span>{item.title || item.code || 'Risk factor'}</span>
@@ -10843,7 +10874,7 @@ function AdminListingReviewCard({ listing, mode, busy, onRerun, onNote }) {
           <h3>{listing.title || 'Untitled listing'}</h3>
           <p className="listing-meta">{listing.listing_id} • {listing.owner_name || listing.owner_subject}</p>
         </div>
-        <span className="value-chip">{money(listing.estimated_value)}</span>
+        <span className="value-chip">{itemMoney(listing.estimated_value)}</span>
       </div>
       {gallery[0] ? <img className="admin-review-image" src={gallery[0]} alt={listing.title || 'Listing'} /> : null}
       <div className="tag-row">{flags.map((flag) => <span key={flag}>{flag}</span>)}</div>
@@ -11010,7 +11041,7 @@ function AdminAnalysisCard({ entry, busy = false, onReview }) {
           {entry.owner_name && entry.owner_subject && <p className="listing-meta">User ID: {entry.owner_subject}</p>}
           <p className="listing-meta">{entry.item_id} • {new Date(entry.created_at).toLocaleString()}</p>
         </div>
-        <div className="value-chip">{money(response.valuation?.estimated_value)}</div>
+        <div className="value-chip">{itemMoney(response.valuation?.estimated_value)}</div>
       </div>
       {thumbnails.length > 0 && (
         <div className="admin-analysis-thumbnails" aria-label="Listing image thumbnails">

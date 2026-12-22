@@ -1256,7 +1256,9 @@ Automated selector checks cover the five brands and unsupported coats at 390px a
 
 ### Web trade details (deployed to staging and production, December 6, 2026)
 
-- In Trades, every requested/proposed/accepted/closed card has View trade details.
+- In Trades, requested/pending incoming cards show View sender’s items and Decline request, without a redundant details button. Outgoing requests show a waiting message. Proposed/countered cards show Review proposal; confirmed and closed cards show View trade details. Verify each action opens the correct request and refreshes its details.
+- Web Trades uses vertical image tiles: three columns at 1200px and above, two at 720–1199px, and one below 720px. Verify complete photos, readable status/title/metadata, bottom-aligned actions, and no horizontal overflow. Confirmed trades show both selected items with working photo buttons; shipping label/tracking details expand without purchasing anything.
+- With two test accounts, request an item, select one exchange item as the listing owner, and verify the requester receives Trade proposal received. Confirm as the requester and verify the counterparty receives one Trade confirmed notification linking to Trades. Refresh/retry must not duplicate the alert or buy postage. Verify in-app notification history even when mobile push is disabled.
   A delivered trade remains inspectable; accessing details must not purchase a label.
 - Open details and verify You give/You receive from both participants' perspectives,
   including the selected exchange item when the original offer contained multiple items.
@@ -1295,3 +1297,177 @@ Automated selector checks cover the five brands and unsupported coats at 390px a
 - Clearing sizes or deselecting Dresses explicitly remains possible and saves normally.
 - Regression coverage: shared field-only gender update and API save/reload tests.
   No real user profile was changed by automated checks.
+
+### EU/IT shoe sizes and marketplace matching (local implementation, December 7, 2026)
+
+1. In Profile → Style, open Shoe sizes. Switch US/EU/IT and choose multiple sizes.
+   Selected values stay visible in the summary; switching systems preserves choices.
+2. Save US 8.5. Create/edit a shoe listing from another test account with original
+   EU 38.5 or IT 38.5 and the general women's shoe chart. Confirm the original tag
+   is displayed and its US 8.5 equivalent is labelled approximate.
+3. With otherwise eligible active trade listings and preferences, confirm the shoe
+   appears in Marketplace. US 9 alone must not match that shoe.
+4. Select Theory women's EU/IT 37: its brand chart must match US 6.5, not the
+   general guide's US 7. Brand charts take precedence over general guides.
+5. Test men's EU/IT 41.5 → US 8.5. Changing either account's profile gender must
+   not change that result. An unknown item range must require a chart selection
+   before EU/IT-to-US matching; unmarked tag numbers must not be guessed.
+6. Save and reopen the listing. Confirm the original tag, selected chart and
+   equivalent persist. Change charts and verify equivalents update; unsupported
+   tags remain available for original-tag entry without an invented conversion.
+7. Repeat on web and mobile; verify clothing size selection remains unchanged.
+
+### Gemini authenticity and condition review (local implementation, December 7, 2026)
+
+1. Open an admin listing/trade review with saved Gemini assessment. Verify its
+   verdict, confidence, reasons and recommended checks are displayed.
+2. A likely-counterfeit result must be highlighted as an AI review finding.
+   An inconclusive result must not be labelled counterfeit. Missing/unknown-provider
+   assessments must say Not assessed, never Likely authentic.
+3. A $1,000+ listing without saved label OCR must not receive the removed missing-OCR
+   risk flag. Actual adverse Gemini findings must remain visible regardless of OCR.
+4. Compare New/New with tags against confident Gemini visible/heavy wear and verify
+   both the user condition and visual evidence appear in a discrepancy flag.
+5. Like New plus minimal wear must not flag. Like New plus heavy wear must flag.
+   Low-confidence/unclear observations or unseen packaging/tags alone must not flag.
+6. Verify reviewing the findings does not change the listing condition or price.
+
+### Shipping allowance and payment selection (December 8, 2026 — local)
+
+1. Open Get Shipping Label for an accepted trade. Verify the $12 review shows
+   maximum packed weight **5 lb** and maximum outside dimensions **16 × 12 × 8 in**,
+   including packaging. It must not display the item's estimated weight as a limit.
+2. Verify the saved default card is shown near the price. Select another saved
+   card; confirm only that method ID is sent on Purchase Label.
+3. Without a valid saved card, Purchase Label must be disabled. Add or manage payment
+   methods opens Profile → Subscription without buying postage or charging a card.
+4. In a sandbox provider test, verify USD 12 authorization → one carrier purchase →
+   capture after label creation. Download/reprint/repeated requests must not charge
+   or buy postage again. Never exercise this case with live keys during routine QA.
+5. Declined/expired/another user's cards must not purchase postage. Uncertain carrier
+   or capture results must retain the original intent for reconciliation.
+6. Verify both mobile and desktop layouts; Cancel/Back must not purchase or charge.
+   Validate unused-label refunds separately in sandbox, including queued vs successful
+   carrier refunds and the resulting card refund.
+
+### Carrier-priced shipping review (local implementation, December 17, 2026)
+
+- Open Get shipping label on an accepted test trade. Verify addresses, service,
+  rounded customer price, saved-card choice and estimated delivery. Package limits,
+  5 lb and 16 × 12 × 8 allowance text must not appear in web or mobile review.
+- Using mocked/sandbox rates, verify a valid parcel exceeding the former allowance
+  can receive a carrier quote using its actual estimated weight/dimensions. Missing,
+  invalid or nonpositive estimates and unavailable carrier rates still prevent purchase.
+- Confirm cancellation buys nothing and a successful purchase uses the reviewed
+  price and selected Shippo rate. Preserve contiguous-US address restrictions.
+
+### Profile transaction history (implemented locally; not deployed)
+
+- Open Profile → Payments on web and mobile. Verify saved card charges show date, description, amount, card brand/last four, status and receipt where available. This section has no Save controls.
+- Use a dedicated Stripe test customer with successful subscription and shipping charges, a failed attempt, an uncaptured authorization and partial/full refunds. Verify statuses, refund amounts and Test payment labels; View receipt opens the supplied receipt. Never create live charges for QA.
+- Switch accounts and verify each sees only its linked Stripe customer's records. An account with no Stripe customer shows an empty state.
+- With more than 50 provider records, Load more retains previous rows and advances to older records, including pages containing non-card payments. Refresh returns to the newest page.
+- Simulate a provider failure: show an error with Try again, not “No card transactions yet.” Leave the section while loading and verify the response does not affect another section.
+
+### Payment receipts (local implementation; not deployed)
+
+- With sandbox webhook subscriptions to charge.succeeded and charge.captured, complete a test subscription payment, renewal and shipping-label payment. Each captured charge should produce one email with amount, date, description, transaction ID, masked card and receipt link when provided by Stripe. Verify test indicator and correct recipient.
+- Replay the webhook and send both succeeded/captured events for the same charge: no duplicate receipt. A different renewal charge produces a new receipt.
+- Decline a card, leave a manual-capture payment authorized, or start a free trial: no successful-payment email. Capture the authorization: one receipt.
+- Simulate explicit provider rejection and an ambiguous send. Verify bounded retries for rejection; ambiguous outcomes must remain for operator review without automatic resend. Payment remains successful regardless of receipt email delivery.
+- Verify staging sends only to its sandbox notification address. Receipt content must not include a full card number, secret key or other user's data.
+
+### Critical: admin-only item valuations (December 18; release pending)
+
+- Test regular-user, verified-admin and impersonated-user sessions separately on web and mobile. Regular/impersonated users must not see item values on Marketplace, My Closet, matches, edit/review/publish screens, trade cards/details/pickers, assistant conversations, activity/history, share captions/pages or email/push content. Admin review retains private valuation/evidence.
+- Inspect the actual regular-user API response bodies, including nested analysis, debug/cached JSON, matches, candidate listings, agent timelines and errors. No estimated value, retail/resale prices, ranges or private evidence may remain. Unknown listing fields must not appear by default. An API key or forged X-Admin header must not reveal values. Unsafe user metadata with role=admin must not grant admin access.
+- Create from an owned saved analysis and edit/publish a listing without sending a value. Verify the existing valuation remains unchanged in the database; a forged client value is ignored. An analysis belonging to another account cannot supply a value. Missing-value publication is blocked with a review message.
+- Verify trade candidate selection and sending/accepting still work using server eligibility while values stay hidden. Rejected/outdated candidates must still fail server validation.
+- Verify payer-visible subscription/shipping/card charges, refunds and receipts still show their actual amounts. Test listing-publication email, daily match feed, share HTML and a queued legacy push with a price in its text. They must omit the item value without removing legitimate receipt totals.
+- Previously delivered email/push cannot be recalled; install updated binaries and refresh previously loaded data before final UI verification.
+
+### Subscription and saved-card action clarity (web deployed; native builds available December 18, 2026)
+
+- On an existing Free account, add a card through Stripe. Expect “Payment method
+  saved. No additional save is needed. Your plan has not changed.” The Free plan
+  stays current; no “Use Free Plan” or other plan-submit button appears. The card
+  is not labeled as an active subscription card. Reload and confirm the card exists.
+- Change the default card or remove a card. Expect immediate saved/removal feedback
+  beside saved payment methods, without a plan activation or charge.
+- Select a paid plan, then add a card. Confirm the paid plan and billing-cycle draft
+  remain selected; saving the card alone must not activate or charge for that plan.
+  The separate Activate/Update subscription action still requires confirmation.
+- On an active paid plan, change only the subscription's selected card. Expect an
+  Update subscription action and “Subscription change pending” feedback. Cancel
+  restores the prior selection; adding a saved card remains persisted independently.
+- Select a different plan/cycle, then return to the saved choice. No plan action or
+  unsaved-plan warning remains. Billing cycle changes alone have no effect on Free.
+- Repeat on web and mobile. Verify failed card setup/sync does not display a saved
+  success message, and failed subscription changes preserve the plan/card draft.
+
+### Failed transaction reasons (web deployed; native builds available December 18, 2026)
+
+On web and mobile, verify failed card transactions show a reason and next step
+(e.g., insufficient funds, expired card, or verification required). Unknown reasons
+must show neutral fallback text. Successful, authorized, and refunded transactions
+must not show stale failure reasons. Existing failed charges should show reasons
+on refresh after deployment. Verify no raw risk/fraud information or item values
+are exposed, and one account cannot see another account's transaction details.
+
+### Combined Payments section (implemented December 20, 2026; not deployed)
+
+Open Profile → Payments on web and mobile. Payment Methods and Transactions must be separate tabs. Payment Methods includes
+add/remove/default controls and unavailable-card indicators; Transactions contains
+charge history, failure reasons and receipts.
+Adding a card is saved immediately and must not require a profile Save or plan CTA.
+Subscription must contain plan/billing controls and a saved-card choice for paid
+plans, without the card-management list. Follow its Manage payment methods link,
+add a card, and return: the pending plan and billing-cycle choice must remain.
+Shipping checkout's payment-management action must open Payments. Confirm transaction
+receipts/failure reasons still display and item valuations remain admin-only.
+
+Payments connection recovery (local implementation December 20; not deployed):
+stop the local API and open Payments. Expect actionable load errors with retry,
+no zero-card count or “No payment methods” claim after failure. Start the backend
+and retry; saved cards and history must load without adding/replacing a card.
+Switching accounts must clear the previous account's card list while loading.
+
+Payments subtabs (local implementation December 20; not deployed): Payments contains
+Payment Methods and Transactions tabs. Payment Methods is the default and shows
+only saved-card controls. Transactions shows only history, receipts and failure
+reasons, loading fresh history when opened. Check keyboard arrows/Home/End on web
+and selected-tab announcements on mobile. From shipping checkout or Subscription,
+Manage payment methods must open Payment Methods even if Transactions was used
+previously. Switching subtabs must not activate a plan, charge a card, or change
+saved cards.
+
+
+### Admin Style Recommendations (December 21, 2026; local, not deployed)
+
+1. Sign in as a verified admin. Confirm Style Recommendations is a separate top-menu item and opens its own page. Sign in as a regular user and confirm the item is absent; manually opening `?tab=style_recommendations` must return to Marketplace. API-key-only access and an unsafe-metadata admin flag must not grant access.
+2. Select a member with listings. Confirm category counts, brand/theme signals, closet examples, and the repeated-record count appear. Select a different member and confirm the previous profile and recommendations disappear. A member with no listings must show an empty state without running discovery.
+3. Choose a category and click Discover new arrivals. Confirm a visible search status, disabled duplicate-submit action, and source-backed product cards with reasons and working retailer links. No item prices, emails sent to members, or changes to member listings/preferences should result.
+4. Confirm cards without freshness evidence say New-arrival status unverified. Source-reported new arrivals must have an evidence link. Do not treat these labels as independently verified launch dates or size availability.
+5. Change member/category while search is running. Old results must not replace the new selection. Retry after provider/network failure; no sample products or stale prior-user results should appear.
+6. Repeat the same successful discovery: the checked timestamp remains and Recent saved search appears. Refresh the closet after changing a listing; changed profile signals must invalidate the previous cache key.
+
+
+### Trade-derived style signals (December 21, 2026; local, not deployed)
+
+1. For each side of a confirmed trade, open admin Style Recommendations. Verify the sender gets the target-item signal and the recipient gets only the selected exchange item. Unselected offered candidates must not appear as positive choices.
+2. With no incoming delivery, verify Confirmed choice/delivery-unconfirmed labeling. Delivering only the member's outgoing shipment must not change their received count. Only the correct incoming shipment's delivered record can produce Received through trade.
+3. Verify pending, proposed, declined, cancelled, self-trades and returned incoming items are excluded. A multi-candidate legacy trade with no selected item must not guess the recipient's choice.
+4. Relist an acquired item and verify it counts once with its stronger source. Compare same-brand/theme products using listing-only, confirmed-choice and recorded-receipt evidence: explanations and provisional ranking must reflect their sources.
+5. Verify a member with only confirmed trade choices can request recommendations in that category. One/two-item categories must show the insufficient-profile-evidence note. No account/counterparty identity, transaction IDs, prices or raw trade text should leave Jouft in provider input; non-admin access remains denied.
+
+
+### Public waitlist range question (December 21, 2026)
+
+Open `/request-access` anonymously. Confirm Typical value of pieces you’d trade is
+present with the five predefined ranges, and selecting a range is required by the
+form. The page must load without console errors, and incomplete options must show
+retry guidance. In local/sandbox tests, verify the chosen range is saved for admins
+without exposing actual listing valuations, and older clients omitting it remain
+compatible. Do not submit a production request or trigger admin emails merely to
+verify rendering. Verify non-admin listing/share/notification privacy regressions
+remain passing; the public ranges allowance is not a general endpoint bypass.

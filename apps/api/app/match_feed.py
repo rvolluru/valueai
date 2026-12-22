@@ -145,7 +145,8 @@ def compose(settings, email, token, matches):
             continue
         seen.add(key)
         link = settings.public_app_url.rstrip('/') + '/?tab=market&' + urlencode({'listing': target['listing_id']})
-        label = f"{target.get('title') or 'Marketplace item'} — matches your {source.get('title') or 'listing'}"
+        from .item_value_privacy import item_value_text
+        label = item_value_text(f"{target.get('title') or 'Marketplace item'} — matches your {source.get('title') or 'listing'}")
         text.append(label + '\n' + link)
         html.append('<li><a href="' + escape(link, quote=True) + '">' + escape(label) + '</a></li>')
     text.append('\nUnsubscribe from email updates: ' + url)

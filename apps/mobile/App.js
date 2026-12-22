@@ -1,9 +1,10 @@
+import TransactionHistory from './src/components/TransactionHistory';
 import { jouftUserId } from '../../packages/app-client/src/clerkIdentity.mjs';
 import { notificationCursor } from '../../packages/app-client/src/notificationCursor.mjs';
 import * as NotificationCursorStore from 'expo-secure-store';
 import MarketplaceGuidance from './src/components/MarketplaceGuidance';
 import ProfileSizeSelect from './src/components/ProfileSizeSelect';
-import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload, withProfileGender } from '../../packages/app-client/src/profileSettings.mjs';
+import { PROFILE_SECTION_INFO, PROFILE_APPAREL_SIZES, PROFILE_SHOE_SIZES, sectionSnapshot, sectionSavePayload, withProfileGender, subscriptionPlanAction } from '../../packages/app-client/src/profileSettings.mjs';
 import ActivityBanner from './src/components/ActivityBanner';
 import { enqueueActivityBanner, dismissActivityBanner } from '../../packages/app-client/src/activityBanners.mjs';
 import { MATCHING_EXPLANATION, marketplaceEmptyMessage } from '../../packages/app-client/src/marketplaceGuidance.mjs';
@@ -11,8 +12,8 @@ import { listingDisplaySize } from '../../packages/app-client/src/listingSizes.m
 import ListingSubcategorySelector from './src/components/ListingSubcategorySelector';
 import { validListingSubcategory } from '../../packages/app-client/src/listingSubcategories.mjs';
 import ListingSizeSelector from './src/components/ListingSizeSelector';
-import { tradeOfferStatusMessage } from '../../packages/app-client/src/tradeOffers.js';
-import { showShippingPurchaseControls, hasDownloadableShippingLabel } from '../../packages/app-client/src/shippingPurchaseControls.mjs';
+import { tradeOfferStatusMessage, tradeOfferDetailsAction } from '../../packages/app-client/src/tradeOffers.js';
+import { showShippingPurchaseControls, hasDownloadableShippingLabel, downloadableShippingLabels } from '../../packages/app-client/src/shippingPurchaseControls.mjs';
 import { shippingLabelNotice } from '../../packages/app-client/src/shippingLabelNotice.mjs';
 import { SHIPPING_REGION_NOTICE } from '../../packages/app-client/src/shippingRegions.mjs';
 import { shippingConfirmationText } from '../../packages/app-client/src/shippingConfirmation.mjs';
@@ -64,8 +65,9 @@ import * as WebBrowser from 'expo-web-browser';
 import Constants from 'expo-constants';
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { ClerkProvider, useAuth, useClerk, useOAuth, useSignIn, useSignUp, useUser } from '@clerk/clerk-expo';
-import { tokenCache } from '@clerk/clerk-expo/token-cache';
+import { ClerkProvider, useAuth, useClerk, useSSO, useUser } from '@clerk/expo';
+import { useSignIn, useSignUp } from '@clerk/expo/legacy';
+import { tokenCache } from '@clerk/expo/token-cache';
 import { FontAwesome, Ionicons } from '@expo/vector-icons';
 import { createMobileApiClient } from './src/lib/apiClient';
 import { PlusJakartaSans_400Regular } from '@expo-google-fonts/plus-jakarta-sans/400Regular';
@@ -79,7 +81,9 @@ import { BodoniModa_700Bold } from '@expo-google-fonts/bodoni-moda/700Bold';
 
 WebBrowser.maybeCompleteAuthSession();
 
-const API_DEFAULT = Constants.expoConfig?.extra?.apiBaseUrl || process.env.EXPO_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000';
+// Simulator development bundles must honor the local API even if the installed
+// native shell still contains an older staging/production Expo configuration.
+const API_DEFAULT = (__DEV__ ? process.env.EXPO_PUBLIC_API_BASE_URL : '') || Constants.expoConfig?.extra?.apiBaseUrl || process.env.EXPO_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8000';
 const LISTING_AGENT_ENABLED = process.env.EXPO_PUBLIC_LISTING_AGENT_ENABLED === 'true';
 const CONVERSATION_PILOT_ENABLED = process.env.EXPO_PUBLIC_ASSISTANT_CONVERSATIONS_ENABLED === 'true';
 const CLERK_PUBLISHABLE_KEY = Constants.expoConfig?.extra?.clerkPublishableKey || process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY || '';
@@ -130,7 +134,7 @@ function valueHasAdminRole(value) {
 function hasAdminRoleFromObject(value) {
   if (!value || typeof value !== 'object') return false;
   const candidates = [value.role, value.roles, value.orgRole, value.org_role, value.permissions];
-  for (const key of ['publicMetadata', 'privateMetadata', 'unsafeMetadata', 'metadata']) {
+  for (const key of ['publicMetadata', 'privateMetadata', 'metadata']) {
     const metadata = value[key];
     if (metadata && typeof metadata === 'object') candidates.push(metadata.role, metadata.roles, metadata.permissions);
   }
@@ -549,14 +553,14 @@ function missingPublishFields(listing) {
   if (!validCategories.has(category)) missing.push('category');
   if (!brand || ['unknown', 'analyzing...', 'n/a'].includes(brand.toLowerCase())) missing.push('brand');
   if (!validConditions.has(condition)) missing.push('condition');
-  if (!Number.isFinite(value) || value <= 0) missing.push('AI estimated value');
+  if (listing?.item_review_required) missing.push('manual review');
   if ((category === 'clothes' || category === 'shoes') && !size) missing.push('size');
   return missing;
 }
 
 function missingPublishFieldsMessage(listing) {
   const missing = missingPublishFields(listing);
-  if (listing?.analysis?.pricing_review?.status === 'pending' || missing.includes('AI estimated value')) return "We couldn't determine this item's value. It needs manual review before publishing. You do not need to set a value.";
+  if (listing?.item_review_required || listing?.analysis?.pricing_review?.status === 'pending') return "This listing needs manual review before publishing.";
   return missing.length > 0
     ? `Listing missing fields: ${missing.join(', ')}. Please edit the listing and add the missing information before publishing.`
     : '';
@@ -603,6 +607,8 @@ function money(value) {
   const amount = Number(value || 0);
   return `$${Number.isFinite(amount) ? amount.toFixed(0) : '0'}`;
 }
+
+function itemMoney(value) { return value != null && Number(value)>0 ? money(value) : '' }
 
 const JOUFT_SENDER_SHIPPING_FLAT_RATE = 6.49;
 const JOUFT_SENDER_SHIPPING_FLAT_RATE_MAX_OZ = 32;
@@ -841,7 +847,7 @@ function serializeMultiSizeValue(values) {
 
 function sizeOptionsForCategory(category) {
   const normalized = String(category || '').trim().toLowerCase();
-  if (normalized === 'shoes') return ['US 5', 'US 5.5', 'US 6', 'US 6.5', 'US 7', 'US 7.5', 'US 8', 'US 8.5', 'US 9', 'US 9.5', 'US 10', 'US 10.5', 'US 11', 'US 12'];
+  if (normalized === 'shoes') return PROFILE_SHOE_SIZES;
   if (normalized === 'clothes') return APPAREL_SIZE_OPTIONS;
   if (normalized === 'handbag') return ['Mini', 'Small', 'Medium', 'Large'];
   if (normalized === 'accessories') return ACCESSORY_SIZE_OPTIONS;
@@ -1077,7 +1083,7 @@ function ListingCard({
           </Text>
         ) : null}
         <Text numberOfLines={2} style={styles.listingMeta}>
-          {money(item?.estimated_value)} · SIZE {String(sizeLabel).toUpperCase()} · {String(conditionLabel).toUpperCase()}
+          {itemMoney(item?.estimated_value)} · SIZE {String(sizeLabel).toUpperCase()} · {String(conditionLabel).toUpperCase()}
         </Text>
         {analysisFailed ? (
           <Text style={styles.analysisFailedText}>{ANALYSIS_FAILED_MESSAGE}</Text>
@@ -1212,13 +1218,13 @@ function OfferCard({ offer, apiBaseUrl, onPress = null, actorSubject = '', shipm
           <Text style={styles.listingTitle} numberOfLines={3}>{targetListing?.title || 'Target listing'}</Text>
           <Text style={styles.listingByline}>BY {ownerFirstName(listingOwnerDisplayName(targetListing, offerParticipantName(offer, 'to')), 'Member')}</Text>
           <Text style={styles.listingMeta} numberOfLines={2}>
-            {money(targetListing?.estimated_value)} · SIZE {listingDisplaySize(targetListing).toUpperCase()} · {displayConditionLabel(targetListing?.condition || 'unknown').toUpperCase()}
+            {itemMoney(targetListing?.estimated_value)} · SIZE {listingDisplaySize(targetListing).toUpperCase()} · {displayConditionLabel(targetListing?.condition || 'unknown').toUpperCase()}
           </Text>
           </View>
         </View>
       </View>
       <View style={styles.offerCardOpenRow}>
-        <Text style={waitingOnReceiver ? styles.offerWaitingText : styles.offerCardOpenText}>{waitingOnReceiver ? `Waiting for ${offerParticipantName(offer, 'to')} to choose an item.` : awaitingSelection ? 'View sender’s items' : 'View trade'}</Text>
+        <Text style={waitingOnReceiver ? styles.offerWaitingText : styles.offerCardOpenText}>{waitingOnReceiver ? `Waiting for ${offerParticipantName(offer, 'to')} to choose an item.` : awaitingSelection ? 'View sender’s items' : tradeOfferDetailsAction(offer)}</Text>
         {canOpen && <Ionicons name="chevron-forward" size={18} color={theme.brand} />}
       </View>
     </Container>
@@ -1356,6 +1362,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   const [, requestListingCameraPermission] = useCameraPermissions();
   const [listingCameraOpen, setListingCameraOpen] = useState(false);
   const [profileSection, setProfileSection] = useState('account');
+  const [paymentsView, setPaymentsView] = useState('methods');
   const [profileToolsOpen, setProfileToolsOpen] = useState(false);
   const profileSavedRef = useRef(null);
   const addressEditBackupRef = useRef(null);
@@ -2301,24 +2308,38 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     setShippingBusyByOffer((prev) => ({ ...prev, [offerId]: true }));
     setError('');
     try {
-      const quote = await apiClient.fetchShippingQuote(offerId, await authContext());
-      if (quote) setShippingQuoteByOffer((prev) => ({ ...prev, [offerId]: quote }));
-      shippingConfirmationText(quote); // Validate the confirmed quote before showing purchase controls.
-      if (shippingPurchaseResolver.current) return [];
-      const confirmed = await new Promise(resolve => {
-        shippingPurchaseResolver.current = resolve;
-        setShippingPurchase({ quote, replacement: Boolean(refreshPurchaseId) });
-      });
-      if (!confirmed) return [];
-      const payload = await apiClient.post(`/v1/offers/${offerId}/shipping-labels`, {confirmed: true, rate_id: quote?.rate_id || null, refresh_purchase_id: refreshPurchaseId}, await authContext());
+      let payload;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const quote = await apiClient.fetchShippingQuote(offerId, await authContext());
+        if (quote) setShippingQuoteByOffer((prev) => ({ ...prev, [offerId]: quote }));
+        shippingConfirmationText(quote); // Validate the confirmed quote before showing purchase controls.
+        if (shippingPurchaseResolver.current) return [];
+        const paymentPayload=await apiClient.paymentMethods(await authContext());
+        const availableMethods=Array.isArray(paymentPayload?.items)?paymentPayload.items:[];
+        const confirmed = await new Promise(resolve => {
+          shippingPurchaseResolver.current = resolve;
+          setShippingPurchase({ quote, replacement: Boolean(refreshPurchaseId),paymentMethods:availableMethods });
+        });
+        if(confirmed?.action==='manage_payment'){setPaymentsView('methods');setProfileSection('transactions');setActiveTab('profile');return [];}
+        if(!confirmed?.paymentMethodId)return [];
+        try {
+        payload = await apiClient.post(`/v1/offers/${offerId}/shipping-labels`, {confirmed: true, rate_id: quote?.rate_id || null, refresh_purchase_id: refreshPurchaseId,payment_method_id:confirmed.paymentMethodId}, await authContext());
+          break;
+        } catch (error) {
+          if (attempt === 0 && error.message?.includes('Shipping quote expired or addresses/package changed')) continue;
+          throw error;
+        }
+      }
       const shipments = Array.isArray(payload?.shipments) ? payload.shipments : [];
       setShippingLabelsByOffer((prev) => ({ ...prev, [offerId]: shipments }));
-      showActivityBanner({ title: 'Your shipping label is ready', message: shippingLabelNotice(shipments), action: 'inbox', label: 'View trades' });
+      const readyLabel = shipments.find(s => s.label_url);
+      if (readyLabel) setShippingPurchase(current => current ? {...current,processing:false,success:{message:shippingLabelNotice(shipments),shipment:readyLabel}} : null);
       return shipments;
     } catch (e) {
       setError(e.message || 'Failed to create shipping label.');
       return [];
     } finally {
+      setShippingPurchase(current => current?.success ? current : null);
       setShippingBusyByOffer((prev) => ({ ...prev, [offerId]: false }));
     }
   }
@@ -2815,7 +2836,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   function leaveProfile(next) {
     if(profileSaveBusy || securityBusy){setProfileSaveMsg('Please wait for saving to finish.');return}
     const passwordDirty = profileSection === 'security' && (securityCurrentPassword || securityNewPassword || securityConfirmPassword);
-    const billingDirty = profileSection === 'subscription' && (subscriptionDraftDirty || subscriptionPlan !== normalizeSelectableSubscriptionPlan(profileQuiz?.subscription_plan) || subscriptionCycle !== (profileQuiz?.subscription_billing_cycle || 'monthly'));
+    const billingDirty = profileSection === 'subscription' && subscriptionPlanAction({savedPlan:normalizeSelectableSubscriptionPlan(profileQuiz?.subscription_plan),selectedPlan:subscriptionPlan,savedCycle:profileQuiz?.subscription_billing_cycle||'monthly',selectedCycle:subscriptionCycle,paymentChanged:profilePaymentBeforeEditRef.current!==null&&profilePaymentBeforeEditRef.current!==selectedSubscriptionPaymentMethodId}).changed;
     if (!profileHasChanges() && !passwordDirty && !billingDirty) { next(); return; }
     setAppAlert({title:'Unsaved changes',message:'Leave this section and discard your unsaved changes?',primaryLabel:'Discard changes',secondaryLabel:'Keep editing',onPrimary:()=>{setAppAlert(null);if(profileSavedRef.current){const saved=profileSavedRef.current;setProfileQuiz(saved);setProfileShippingAddresses(normalizeProfileShippingAddresses(saved.shipping_addresses,saved));}setSecurityCurrentPassword('');setSecurityNewPassword('');setSecurityConfirmPassword('');setSubscriptionPlan(normalizeSelectableSubscriptionPlan(profileQuiz?.subscription_plan));setSubscriptionCycle(profileQuiz?.subscription_billing_cycle||'monthly');setSubscriptionDraftDirty(false);if(profilePaymentBeforeEditRef.current!==null){setSelectedSubscriptionPaymentMethodId(profilePaymentBeforeEditRef.current);profilePaymentBeforeEditRef.current=null}next();}});
   }
@@ -2911,8 +2932,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
         }
         throw new Error(presentResult.error.message || 'Payment method setup failed.');
       }
-      await handleSyncPaymentMethods();
-      setPaymentMsg('Payment method saved.');
+      const savedMethods = await handleSyncPaymentMethods();
+      if (!savedMethods) throw new Error('Card setup completed, but saved cards could not be refreshed. Refresh payment methods to confirm.');
+      setProfileSaveMsg('');
+      setPaymentMsg('Payment method saved. No additional save is needed. Your plan has not changed.');
     } catch (e) {
       setError(e.message || 'Failed to start payment method setup.');
     } finally {
@@ -2932,8 +2955,10 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
       const payload = await apiClient.syncStripePaymentMethods(await authContext());
       setPaymentMethods(Array.isArray(payload?.items) ? payload.items : []);
       setPaymentMsg('Payment methods refreshed.');
+      return Array.isArray(payload?.items) ? payload.items : [];
     } catch (e) {
       setError(e.message || 'Could not refresh payment methods.');
+      return null;
     } finally {
       setPaymentBusy(false);
     }
@@ -2951,7 +2976,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     try {
       await apiClient.deletePaymentMethod(paymentMethodId, await authContext());
       await loadPaymentMethods();
-      setPaymentMsg('Payment method removed.');
+      setProfileSaveMsg('');
+      setPaymentMsg('Payment method removed. Your plan has not changed.');
     } catch (e) {
       setError(e.message || 'Failed to remove payment method.');
     } finally {
@@ -2971,7 +2997,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     try {
       await apiClient.setDefaultPaymentMethod(paymentMethodId, await authContext());
       await loadPaymentMethods();
-      setPaymentMsg('Default payment method updated.');
+      setProfileSaveMsg('');
+      setPaymentMsg('Default payment method saved. No additional save is needed. Your plan has not changed.');
     } catch (e) {
       setError(e.message || 'Failed to set default payment method.');
     } finally {
@@ -3079,9 +3106,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
 
   function reviewTradeOffer() {
     const selectedListings = tradeOfferCandidates.filter((listing) => tradeOfferListingIds.includes(listing?.listing_id));
-    const targetValue = Number(tradeComposerTarget?.estimated_value || 0);
-    const allWithinBand = targetValue > 0 && selectedListings.length > 0
-      && selectedListings.every((listing) => Math.abs(Number(listing?.estimated_value || 0) - targetValue) / targetValue <= 0.30);
+    const allWithinBand = selectedListings.length > 0;
     if (!allWithinBand) {
       setTradeOfferError(selectedListings.length > 0 ? 'One or more selected listings are not eligible for this trade.' : 'Select at least one listing to offer.');
       return;
@@ -3104,10 +3129,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     }
     const selectedOfferListings = tradeOfferCandidates
       .filter((listing) => tradeOfferListingIds.includes(listing?.listing_id));
-    const targetValue = Number(tradeComposerTarget?.estimated_value || 0);
-    const allWithinBand = targetValue > 0 && selectedOfferListings.every((listing) => Math.abs(Number(listing?.estimated_value || 0) - targetValue) / targetValue <= 0.30);
+    const allWithinBand = selectedOfferListings.length > 0;
     if (!allWithinBand) {
-      setTradeOfferError(targetValue > 0 ? 'One or more selected listings are not eligible for this trade.' : 'This trade is not available yet.');
+      setTradeOfferError('Select at least one eligible item.');
       return;
     }
     setTradeOfferBusy(true);
@@ -3341,7 +3365,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     const description = listingDescription(item);
     const caption = [
       `${title}`,
-      `${brand}${Number.isFinite(value) && value > 0 ? ` • ${money(value)}` : ''}`,
+      brand,
       description || 'Shared from Jouft.',
     ]
       .filter(Boolean)
@@ -4317,7 +4341,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
             {selectedListing?.brand || 'Unknown'} • {displayConditionLabel(selectedListing?.condition || 'unknown')} • {titleCase(selectedListing?.category || 'listing')}
           </Text>
           <Text style={styles.offerDetailItemMeta}>
-            {money(selectedListing?.estimated_value)}
+            {itemMoney(selectedListing?.estimated_value)}
           </Text>
           </View>
           {selectedListingSource === 'marketplace' && !isOwnListing ? (
@@ -4523,11 +4547,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
   }, [activeTab, closetHasMore, closetLoading, closetPageLoading, myListings.length, closetReviewOnly]);
   const tradeComposerSelectedListings = tradeOfferCandidates
     .filter((listing) => tradeOfferListingIds.includes(listing?.listing_id));
-  const tradeComposerTargetValue = Number(tradeComposerTarget?.estimated_value || 0);
-  const tradeComposerWithinBand = tradeComposerTargetValue > 0 && tradeComposerSelectedListings.length > 0
-    && tradeComposerSelectedListings.every((listing) => (
-      Math.abs(Number(listing?.estimated_value || 0) - tradeComposerTargetValue) / tradeComposerTargetValue <= 0.30
-    ));
+  const tradeComposerWithinBand = tradeComposerSelectedListings.length > 0;
   const tradeComposerShippingCharge = estimatedSenderShippingChargeForListings(tradeComposerSelectedListings);
   const selectedOfferStatus = String(selectedOffer?.status || '').toLowerCase();
   const selectedOfferActorSubject = selectedOffer ? offerActorSubject(selectedOffer, marketplaceActorSubject || clerkUserProfile?.id) : '';
@@ -4557,7 +4577,8 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
     && !selectedOfferActionBusy,
   );
   const offerCarouselWidth = Math.max(260, viewportWidth - 46);
-  const profileSubscriptionIsCurrent = Boolean(profileQuiz?.subscription_plan) && subscriptionPlan === normalizeSelectableSubscriptionPlan(profileQuiz.subscription_plan) && subscriptionCycle === (profileQuiz.subscription_billing_cycle || 'monthly') && !subscriptionDraftDirty;
+  const subscriptionAction = subscriptionPlanAction({savedPlan:normalizeSelectableSubscriptionPlan(profileQuiz?.subscription_plan),selectedPlan:subscriptionPlan,savedCycle:profileQuiz?.subscription_billing_cycle||'monthly',selectedCycle:subscriptionCycle,status:profileQuiz?.subscription_status,paymentChanged:profilePaymentBeforeEditRef.current!==null&&profilePaymentBeforeEditRef.current!==selectedSubscriptionPaymentMethodId});
+  const profileSubscriptionIsCurrent = subscriptionAction.current;
   const createListingReady = images.length >= 1
     && images.length <= 6
     && Boolean(category)
@@ -5040,7 +5061,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                             </View>
                           </View>
                           {message.role === 'assistant' && /review (?:the summary|everything)/i.test(message.content) ? <View style={styles.listingChatAssistantTurn}><View style={styles.listingChatAvatar}><LogoJ small /></View><View style={styles.listingChatCaptured}><Text style={styles.listingAssistantTitle}>Here’s what I have so far</Text><Text style={styles.helperText}>Category: {category ? titleCase(category) : 'I still need this'}</Text><Text style={styles.helperText}>Condition: {userCondition ? displayConditionLabel(userCondition) : 'I still need this'}</Text><Text style={styles.helperText}>Size: {itemSize || 'I still need this'}</Text></View></View> : null}
-                          {message.role === 'assistant' && message.content.startsWith('Your analysis is ready') && listingChatListing ? <View style={styles.listingChatResult}>{listingGallery(listingChatListing, apiBaseUrl)[0] ? <Image source={{ uri: listingGallery(listingChatListing, apiBaseUrl)[0] }} style={styles.listingChatResultImage} /> : null}<View style={styles.tradeTargetCopy}><Text style={styles.offerLaneLabel}>{listingChatListing?.brand || 'Unknown brand'}</Text><Text style={styles.listingAssistantTitle}>{listingChatListing?.title || 'Listing draft'}</Text><Text style={styles.helperText}>{titleCase(listingChatListing?.category || category)} • {listingChatListing?.size || itemSize || 'Size not provided'} • {displayConditionLabel(listingChatListing?.condition || userCondition)}</Text>{Number(listingChatListing?.estimated_value || 0) > 0 ? <Text style={styles.helperText}>Estimated trade value: {money(listingChatListing.estimated_value)}</Text> : null}</View></View> : null}
+                          {message.role === 'assistant' && message.content.startsWith('Your analysis is ready') && listingChatListing ? <View style={styles.listingChatResult}>{listingGallery(listingChatListing, apiBaseUrl)[0] ? <Image source={{ uri: listingGallery(listingChatListing, apiBaseUrl)[0] }} style={styles.listingChatResultImage} /> : null}<View style={styles.tradeTargetCopy}><Text style={styles.offerLaneLabel}>{listingChatListing?.brand || 'Unknown brand'}</Text><Text style={styles.listingAssistantTitle}>{listingChatListing?.title || 'Listing draft'}</Text><Text style={styles.helperText}>{titleCase(listingChatListing?.category || category)} • {listingChatListing?.size || itemSize || 'Size not provided'} • {displayConditionLabel(listingChatListing?.condition || userCondition)}</Text>{Number(listingChatListing?.estimated_value || 0) > 0 ? <Text style={styles.helperText}>Estimated trade value: {itemMoney(listingChatListing.estimated_value)}</Text> : null}</View></View> : null}
                           {message.role === 'assistant' && /^(I found|I did not find)/.test(message.content) && listingChatStage === 'published' ? <View style={styles.listingChatWorkflowCard}><Text style={styles.listingAssistantTitle}>{listingChatMatches.length ? `${listingChatMatches.length} potential ${listingChatMatches.length === 1 ? 'match' : 'matches'} found` : 'Your listing is live'}</Text><Text style={styles.helperText}>{listingChatMatches.length ? 'Tell me which item you like by number or title.' : 'No close matches are available yet. We’ll keep matching it as marketplace inventory changes.'}</Text>{listingChatMatches.slice(0, 3).map((match, matchIndex) => { const matchImage = listingGallery(match, apiBaseUrl)[0]; return <View key={listingIdOf(match)} style={styles.listingChatMatchRow}>{matchImage ? <Image source={{ uri: matchImage }} style={styles.listingChatMatchImage} /> : null}<View style={styles.tradeTargetCopy}><Text style={styles.offerLaneLabel}>Match {matchIndex + 1} • {match?.brand || 'Unknown brand'}</Text><Text style={styles.listingAssistantTitle} numberOfLines={2}>{match?.title || 'Matched listing'}</Text><Text style={styles.helperText}>{match?.size || 'Size not provided'} • {displayConditionLabel(match?.condition)}</Text></View></View>; })}<TouchableOpacity style={styles.primaryBtnCompact} onPress={() => setActiveTab('closet')}><Text style={styles.primaryBtnText}>View in My Closet</Text></TouchableOpacity></View> : null}
                         </React.Fragment>
                       );
@@ -5226,7 +5247,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                                     {(listing?.title || `Item ${idx + 1}`).toUpperCase()}
                                   </Text>
                                   <Text style={[styles.addressChipSubText, active && styles.addressChipSubTextActive]}>
-                                    {money(listing?.estimated_value || 0)}
+                                    {itemMoney(listing?.estimated_value || 0)}
                                   </Text>
                                 </TouchableOpacity>
                               );
@@ -5266,9 +5287,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                           </TouchableOpacity>
                         </View>
                         {labels.length === 0 ? (
-                          <Text style={styles.helperText}>No label yet. Select Get Shipping Label to review and purchase your label.</Text>
+                          null
                         ) : (
-                          labels.map((shipment) => (
+                          downloadableShippingLabels(labels).map((shipment) => (
                             <View key={shipment.shipment_id} style={styles.shipmentCard}>
                               <Text style={styles.shipmentTitle}>{shipment.carrier} • {shipment.service_level}</Text>
                               {shipment.tracking_number && !String(shipment.tracking_number).startsWith('TRD') ? <Text style={styles.shipmentMeta}>Tracking: {shipment.tracking_number}</Text> : null}
@@ -5319,13 +5340,14 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 { key: 'style', label: 'Style', icon: 'shirt-outline' },
                 { key: 'shipping', label: 'Shipping', icon: 'location-outline' },
                 { key: 'subscription', label: 'Subscription', icon: 'card-outline' },
+                { key: 'transactions', label: 'Payments', icon: 'receipt-outline' },
               ].map((section) => {
                 const active = profileSection === section.key;
                 return (
                   <TouchableOpacity
                     key={section.key}
                     style={[styles.profileSectionButton, active && styles.filterButtonActive]}
-                    onPress={() => changeProfileSection(section.key)}
+                    onPress={() => {if(section.key==='transactions')setPaymentsView('methods');changeProfileSection(section.key);}}
                   >
                     <Ionicons name={section.icon} size={18} color={active ? '#fff' : theme.brand} />
                     <Text style={[styles.filterButtonText, active && styles.filterButtonTextActive]}>{section.label}</Text>
@@ -5501,7 +5523,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
             <ProfileSizeSelect label="Tops sizes" options={profileApparelSizeOptions} value={profileQuiz?.tops_size} onChange={value => updateProfileStyleField('tops_size', value)} styles={styles} />
             <ProfileSizeSelect label="Dress sizes" options={profileApparelSizeOptions} value={profileQuiz?.dresses_size} onChange={value => updateProfileStyleField('dresses_size', value)} styles={styles} />
             <ProfileSizeSelect label="Bottoms sizes" options={profileApparelSizeOptions} value={profileQuiz?.bottoms_size} onChange={value => updateProfileStyleField('bottoms_size', value)} styles={styles} />
-            <ProfileSizeSelect label="Shoe sizes (US)" options={profileShoeSizeOptions} value={profileQuiz?.shoes_size} onChange={value => updateProfileStyleField('shoes_size', value)} styles={styles} />
+            <ProfileSizeSelect label="Shoe sizes" options={profileShoeSizeOptions} value={profileQuiz?.shoes_size} onChange={value => updateProfileStyleField('shoes_size', value)} styles={styles} />
             <Text style={styles.label}>Category Preferences</Text>
             <View style={styles.tagChipRow}>
               {profileCategoryOptions.map((categoryOption) => {
@@ -5653,6 +5675,66 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               </>
             ) : null}
 
+            {profileSection === 'transactions' ? (
+              <>
+              <View style={styles.modeRow} accessibilityRole="tablist">
+                {[['methods','Payment Methods'],['transactions','Transactions']].map(([value,label]) => <TouchableOpacity key={value} accessibilityRole="tab" accessibilityState={{selected:paymentsView===value}} style={[styles.modeBtn,paymentsView===value&&styles.modeBtnActive]} onPress={() => setPaymentsView(value)}><Text style={[styles.modeBtnText,paymentsView===value&&styles.modeBtnTextActive]}>{label}</Text></TouchableOpacity>)}
+              </View>
+              {paymentsView==='methods' ? <View>
+            <View style={styles.profileDivider} />
+            <View style={styles.labelBlockHeader}>
+              <Text style={styles.label}>Payment Methods</Text>
+              <View style={styles.addressActionRow}>
+                <TouchableOpacity style={styles.secondaryBtnCompact} onPress={handleAddPaymentMethod} disabled={paymentBusy}>
+                  <Text style={styles.secondaryBtnText}>Add</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.secondaryBtnCompact} onPress={handleSyncPaymentMethods} disabled={paymentBusy}>
+                  <Text style={styles.secondaryBtnText}>Refresh payment methods</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            {!!paymentMsg && <Text style={styles.helperText}>{paymentMsg}</Text>}
+            {paymentMethods.length === 0 ? (
+              <Text style={styles.helperText}>No payment methods added yet.</Text>
+            ) : (
+              paymentMethods.map((method) => (
+                <View key={method.payment_method_id} style={styles.profilePaymentCard}>
+                  <Text style={styles.offerItemTitle}>
+                    {method.label || method.brand || method.method_type || 'Payment Method'}
+                    {method.is_valid === false ? ' — Unavailable. Add another card.' : ''}
+                    {method.is_default ? ' • Default' : ''}
+                  </Text>
+                  <Text style={styles.offerItemMeta}>
+                    {String(method.provider || 'stripe').toUpperCase()} • {String(method.method_type || 'card').toUpperCase()}
+                  </Text>
+                  <View style={styles.addressActionRow}>
+                    {method.is_valid !== false && !method.is_default ? (
+                      <TouchableOpacity
+                        style={styles.secondaryBtnCompact}
+                        onPress={() => handleSetDefaultPaymentMethod(method.payment_method_id)}
+                        disabled={paymentBusy}
+                      >
+                        <Text style={styles.secondaryBtnText}>Set Default</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                    <TouchableOpacity
+                      style={styles.secondaryBtnCompact}
+                      onPress={() => handleRemovePaymentMethod(method.payment_method_id)}
+                      disabled={paymentBusy}
+                    >
+                      <Text style={styles.secondaryBtnText}>Remove</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))
+            )}
+              </View> : null}
+              {paymentsView==='transactions' ? <View>
+            <TransactionHistory styles={styles} fetchPage={async cursor => apiClient.get(`/v1/me/transactions${cursor?`?starting_after=${encodeURIComponent(cursor)}`:''}`,await authContext())} />
+              </View> : null}
+              </>
+            ) : null}
+
             {profileSection === 'subscription' ? (
               <>
             <View style={styles.profileDivider} />
@@ -5725,19 +5807,21 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                   ) : (
                     <View style={styles.profilePlanList}>
                       {paymentMethods.map((method) => {
-                        const selectedForSubscription = method.payment_method_id === selectedSubscriptionPaymentMethodId;
+                        const selectedForSubscription = subscriptionPlan !== 'free' && method.payment_method_id === selectedSubscriptionPaymentMethodId;
                         return (
                           <TouchableOpacity
                             key={`subscription-payment-${method.payment_method_id}`}
+                            disabled={method.is_valid === false}
                             style={[styles.profilePaymentCard, selectedForSubscription && styles.profilePaymentCardSelected]}
                             onPress={() => {if(profilePaymentBeforeEditRef.current===null)profilePaymentBeforeEditRef.current=selectedSubscriptionPaymentMethodId;setSubscriptionDraftDirty(true);setSelectedSubscriptionPaymentMethodId(method.payment_method_id)}}
                           >
                             <Text style={styles.offerItemTitle}>
                               {method.label || method.brand || method.method_type || 'Payment Method'}
+                    {method.is_valid === false ? ' — Unavailable. Add another card.' : ''}
                               {method.is_default ? ' • Default' : ''}
                             </Text>
                             <Text style={styles.offerItemMeta}>
-                              {selectedForSubscription ? 'SELECTED FOR SUBSCRIPTION' : 'TAP TO USE FOR SUBSCRIPTION'}
+                              {method.is_valid === false ? 'UNAVAILABLE — ADD ANOTHER CARD' : selectedForSubscription ? 'SELECTED FOR SUBSCRIPTION' : 'TAP TO USE FOR SUBSCRIPTION'}
                             </Text>
                           </TouchableOpacity>
                         );
@@ -5759,6 +5843,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 <Text style={styles.secondaryBtnText}>Authorization Record</Text>
               </TouchableOpacity>
             </View>
+            <TouchableOpacity style={styles.secondaryBtn} onPress={() => {setPaymentsView('methods');setProfileSaveMsg('');setProfileSection('transactions');}}>
+              <Text style={styles.secondaryBtnText}>Manage payment methods in Payments</Text>
+            </TouchableOpacity>
             {['active', 'trialing'].includes(String(profileQuiz?.subscription_status || '').toLowerCase()) ? (
               <TouchableOpacity style={styles.secondaryBtn} onPress={cancelCurrentSubscription} disabled={profileSaveBusy}>
                 <Text style={styles.secondaryBtnText}>Cancel Subscription</Text>
@@ -5767,56 +5854,6 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
               </>
             ) : null}
 
-            {profileSection === 'subscription' ? (
-              <>
-            <View style={styles.profileDivider} />
-            <View style={styles.labelBlockHeader}>
-              <Text style={styles.label}>Payment Methods</Text>
-              <View style={styles.addressActionRow}>
-                <TouchableOpacity style={styles.secondaryBtnCompact} onPress={handleAddPaymentMethod} disabled={paymentBusy}>
-                  <Text style={styles.secondaryBtnText}>Add</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.secondaryBtnCompact} onPress={handleSyncPaymentMethods} disabled={paymentBusy}>
-                  <Text style={styles.secondaryBtnText}>Refresh payment methods</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-            {!!paymentMsg && <Text style={styles.helperText}>{paymentMsg}</Text>}
-            {paymentMethods.length === 0 ? (
-              <Text style={styles.helperText}>No payment methods added yet.</Text>
-            ) : (
-              paymentMethods.map((method) => (
-                <View key={method.payment_method_id} style={styles.profilePaymentCard}>
-                  <Text style={styles.offerItemTitle}>
-                    {method.label || method.brand || method.method_type || 'Payment Method'}
-                    {method.is_default ? ' • Default' : ''}
-                  </Text>
-                  <Text style={styles.offerItemMeta}>
-                    {String(method.provider || 'stripe').toUpperCase()} • {String(method.method_type || 'card').toUpperCase()}
-                  </Text>
-                  <View style={styles.addressActionRow}>
-                    {!method.is_default ? (
-                      <TouchableOpacity
-                        style={styles.secondaryBtnCompact}
-                        onPress={() => handleSetDefaultPaymentMethod(method.payment_method_id)}
-                        disabled={paymentBusy}
-                      >
-                        <Text style={styles.secondaryBtnText}>Set Default</Text>
-                      </TouchableOpacity>
-                    ) : null}
-                    <TouchableOpacity
-                      style={styles.secondaryBtnCompact}
-                      onPress={() => handleRemovePaymentMethod(method.payment_method_id)}
-                      disabled={paymentBusy}
-                    >
-                      <Text style={styles.secondaryBtnText}>Remove</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              ))
-            )}
-              </>
-            ) : null}
 
 
             {profileSection === 'account' && clerkEnabled && onSignOut ? (
@@ -5914,7 +5951,7 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                                     <Text style={styles.tradeCandidateBrand}>{listing?.brand || 'Unknown brand'}</Text>
                                     <Text style={styles.tradeCandidateTitle}>{listing?.title || 'Listing'}</Text>
                                     <Text style={styles.tradeCandidateMeta}>SIZE {listingDisplaySize(listing)} • {displayConditionLabel(listing?.condition)}</Text>
-                                    <Text style={styles.tradeCandidateMeta}>Estimated value: ${Number(listing?.estimated_value || 0).toFixed(2)}</Text>
+                                    {listing?.estimated_value != null && <Text style={styles.tradeCandidateMeta}>{itemMoney(listing.estimated_value)}</Text>}
                                     <Text style={styles.offerDetailItemMeta}>{listing?.description || 'No description provided.'}</Text>
                                   </View>
                                   <TouchableOpacity style={styles.secondaryBtnCompact} onPress={() => setProposalSelectionByOffer((prev) => ({ ...prev, [offerId]: listingId }))}><Text style={styles.secondaryBtnText}>{selected ? 'Selected ✓' : 'Select for exchange'}</Text></TouchableOpacity>
@@ -6066,9 +6103,9 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                         </TouchableOpacity>
                       </View> : null}
                       {labels.length === 0 ? (
-                        <Text style={styles.helperText}>No label yet. Select Get Shipping Label to review and purchase your label.</Text>
+                        null
                       ) : (
-                        labels.map((shipment) => (
+                        downloadableShippingLabels(labels).map((shipment) => (
                           <View key={`${offerId}-${shipment.shipment_id}`} style={styles.shipmentCard}>
                             <Text style={styles.shipmentTitle}>{shipment.carrier} • {shipment.service_level}</Text>
                             {shipment.tracking_number && !String(shipment.tracking_number).startsWith('TRD') ? <Text style={styles.shipmentMeta}>Tracking: {shipment.tracking_number}</Text> : null}
@@ -6224,15 +6261,15 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
           </View>
         </View>
       </Modal>
-      {activeTab === 'profile' && profileSection !== 'security' ? (
+      {activeTab === 'profile' && !['security','transactions'].includes(profileSection) ? (
         <View style={[styles.profileSaveFooter, stackMobileActions && styles.stackedActionFooter]}>
           <View style={[styles.createListingFooterCopy, stackMobileActions && styles.stackedFooterCopy]}>
             <Text style={styles.offerLaneLabel}>{titleCase(profileSection)}</Text>
             <Text style={styles.createListingFooterStatus} numberOfLines={2}>
-              {profileSaveBusy ? 'Saving…' : profileSaveMsg || (profileHasChanges() || subscriptionDraftDirty ? 'Unsaved changes' : 'Your saved settings')}
+              {profileSaveBusy ? 'Saving…' : profileSaveMsg || (profileSection === 'subscription' && profileSubscriptionIsCurrent ? 'No subscription changes to save. Cards are saved separately.' : profileSection === 'subscription' && subscriptionAction.changed ? 'Subscription change pending. Cards are saved separately.' : profileHasChanges() || subscriptionDraftDirty ? 'Unsaved changes' : 'Your saved settings')}
             </Text>
           </View>
-          <TouchableOpacity
+          {!(profileSection === 'subscription' && profileSubscriptionIsCurrent) && <TouchableOpacity
             style={[styles.primaryBtnCompact, styles.profileSaveFooterButton, stackMobileActions && styles.stackedFooterButton, (profileSaveBusy || (profileSection === 'subscription' && profileSubscriptionIsCurrent)) && styles.primaryBtnDisabled]}
             onPress={saveActiveProfileSection}
             disabled={profileSaveBusy || (profileSection === 'subscription' && profileSubscriptionIsCurrent)}
@@ -6244,11 +6281,11 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
                 {profileSection === 'shipping'
                   ? 'Save Addresses'
                   : profileSection === 'subscription'
-                    ? (profileSubscriptionIsCurrent ? 'Current plan' : subscriptionPlan === 'free' ? 'Use Free Plan' : 'Activate Plan')
+                    ? subscriptionAction.label
                     : profileSection === 'style' ? 'Save preferences' : 'Save account'}
               </Text>
             )}
-          </TouchableOpacity>
+          </TouchableOpacity>}
         </View>
       ) : null}
       {activeTab === 'create' && !editingListingId && createListingMode !== 'chat' ? (
@@ -6390,11 +6427,12 @@ function MarketplaceMobileApp({ clerkEnabled = false, getBearerToken = null, cle
           </View>
         </View>
       </Modal>
-      <ShippingPurchaseDialog purchase={shippingPurchase} onDecision={(confirmed) => {
+      <ShippingPurchaseDialog key={shippingPurchase?.quote?.rate_id||'closed'} purchase={shippingPurchase} onDone={() => setShippingPurchase(null)} onDownload={() => {const shipment=shippingPurchase.success.shipment;setShippingPurchase(null);openShippingLabel(shipment);}} onDecision={(confirmed) => {
         const resolve = shippingPurchaseResolver.current;
         shippingPurchaseResolver.current = null;
-        setShippingPurchase(null);
-        if (resolve) resolve(confirmed);
+        if (!resolve) return;
+        setShippingPurchase(confirmed?.paymentMethodId ? {...shippingPurchase,processing:true} : null);
+        resolve(confirmed);
       }} />
       <Modal
         visible={Boolean(appAlert)}
@@ -6597,8 +6635,7 @@ function ClerkAuthScreen() {
   const [notice, setNotice] = useState('');
   const { isLoaded: signInLoaded, signIn, setActive: setSignInActive } = useSignIn();
   const { isLoaded: signUpLoaded, signUp, setActive: setSignUpActive } = useSignUp();
-  const { startOAuthFlow: startFacebookOAuthFlow } = useOAuth({ strategy: 'oauth_facebook' });
-  const { startOAuthFlow: startGoogleOAuthFlow } = useOAuth({ strategy: 'oauth_google' });
+  const { startSSOFlow } = useSSO();
 
   function clerkErrorMessage(e, fallback) {
     const message = e?.errors?.[0]?.longMessage || e?.errors?.[0]?.message || e?.message || fallback;
@@ -6641,13 +6678,13 @@ function ClerkAuthScreen() {
   }
 
   async function submitOAuth(provider) {
-    const startOAuthFlow = provider === 'google' ? startGoogleOAuthFlow : startFacebookOAuthFlow;
+    const strategy = provider === 'google' ? 'oauth_google' : 'oauth_facebook';
     const providerLabel = provider === 'google' ? 'Google' : 'Facebook';
     setOauthBusy(provider);
     setError('');
     setNotice('');
     try {
-      const { createdSessionId, setActive } = await startOAuthFlow();
+      const { createdSessionId, setActive } = await startSSOFlow({strategy});
       if (createdSessionId && setActive) {
         await setActive({ session: createdSessionId });
         return;

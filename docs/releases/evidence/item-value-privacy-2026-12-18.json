@@ -1,0 +1,112 @@
+{
+  "live_privacy_checks": {
+    "staging": {
+      "listings_checked": 3,
+      "non_admin_values_absent": true,
+      "manual_review_flags_present": true,
+      "public_share_has_no_valuation": true,
+      "health": 200,
+      "transactions_requires_auth": true,
+      "task_definition": "valueai-staging-api:43"
+    },
+    "prod": {
+      "listings_checked": 3,
+      "non_admin_values_absent": true,
+      "manual_review_flags_present": true,
+      "public_share_has_no_valuation": true,
+      "health": 200,
+      "transactions_requires_auth": true,
+      "task_definition": "valueai-mvp-api:226"
+    }
+  },
+  "mobile_artifacts": [
+    {
+      "environment": "production",
+      "id": "bbd23ed1-e442-4a6d-ac31-de8e80ed151f",
+      "platform": "ANDROID",
+      "version": "1.0.0",
+      "build": "17",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/xAstJCpwWEMNx7HbWmbXH7rfy42vR6C8Kxhkt84fhBQ.apk",
+      "identity": "package: name='com.jouft.app' versionCode='17' versionName='1.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "sha256": "808c57f0f72e8e2a601832c684003525b988edf75ea083ce2ed5ffccb13f1357",
+      "api_verified": "https://api.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "production",
+      "id": "d67ee518-a555-46cb-8b00-3df9c382d879",
+      "platform": "IOS",
+      "version": "1.0.0",
+      "build": "8",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/-9itObHfYSu2JskPYuvD-dfeJRe6PaKcHBAlxeTLqLA.ipa",
+      "identity": {
+        "CFBundleIdentifier": "com.jouft.app",
+        "CFBundleShortVersionString": "1.0.0",
+        "CFBundleVersion": "8"
+      },
+      "sha256": "7cd73c7c98a018bd8a844a8d1b6b9a1e9117392fcaf083cee5f36324613a8152",
+      "api_verified": "https://api.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "staging",
+      "id": "f6f5dff2-ce17-492d-b7bd-08156e3e0375",
+      "platform": "ANDROID",
+      "version": "0.1.0",
+      "build": "9",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/Fq7NbVtlqLVJb_jF5DEIgeLKdllX_jd8eo0cwu3L4nk.apk",
+      "identity": "package: name='com.jouft.app.dev' versionCode='9' versionName='0.1.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "sha256": "3503ab186e80ef3a4362008aa01f181afe96aab72a745881055b4ff1044c8be9",
+      "api_verified": "https://staging.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "staging",
+      "id": "f72e2f3b-053a-4186-ac64-756fbaddcad3",
+      "platform": "IOS",
+      "version": "0.1.0",
+      "build": "74",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/MiMygkh6sSlhpj1L126dWxUn-WPPHBZa-ILDe4DOTc4.ipa",
+      "identity": {
+        "CFBundleIdentifier": "com.jouft.app.dev",
+        "CFBundleShortVersionString": "0.1.0",
+        "CFBundleVersion": "74"
+      },
+      "sha256": "006a65d2cdd9c74dc2c1a85fe5a87dbbe8a201df0b96cd9fb3a7307f8f0fbffd",
+      "api_verified": "https://staging.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    }
+  ],
+  "ios_submissions": {
+    "production": {
+      "build_id": "d67ee518-a555-46cb-8b00-3df9c382d879",
+      "state": "finished",
+      "exit_code": 0
+    },
+    "staging": {
+      "build_id": "f72e2f3b-053a-4186-ac64-756fbaddcad3",
+      "state": "finished",
+      "exit_code": 0
+    }
+  },
+  "api_tests": 258,
+  "client_tests": 118,
+  "android_signing_certificates_match_previous_release": true,
+  "source_note": "Current working tree was built; EAS displayed Git metadata does not represent a clean release commit.",
+  "source_hashes": {
+    "apps/api/app/item_value_privacy.py": "c322040006fde58c84ff323abf297feb3e592455b30e84f56ad91edce1883031",
+    "apps/api/app/auth.py": "c04fdc768b2da3efd20f356b261a18f87527969cefa9a4b2ae81ef9b7c9789b8",
+    "apps/api/app/main.py": "e424422b8825189574b0e7f9d3387b012457822b1fcbda1cbed96a27c82baf13",
+    "apps/api/app/db.py": "5162cf81f9d8cda54f8d82279746451929cc44ab2fcdb618c478a1455707c223",
+    "apps/mobile/App.js": "729066d6763526381106a93ede80b45dac197ef465c5f69f09a4a6edfa51d03e",
+    "apps/web/src/App.jsx": "ca02a66304dafebb526456a1636af0b471afab37d37c7ed38a36ad49e2a7cfe3"
+  }
+}

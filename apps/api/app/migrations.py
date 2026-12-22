@@ -291,6 +291,13 @@ def _notification_email_batches(db):
     db.commit()
 
 
+def _payment_method_availability(db):
+    if 'invalid_reason' not in db._schema_columns().get('user_payment_methods', set()):
+        db.execute('ALTER TABLE user_payment_methods ADD COLUMN invalid_reason TEXT')
+    db.execute('CREATE TABLE IF NOT EXISTS payment_method_checks (owner_subject TEXT NOT NULL, provider_token TEXT NOT NULL, checked_at TEXT NOT NULL, PRIMARY KEY (owner_subject,provider_token))')
+    db.commit()
+
+
 MIGRATIONS = (
     ("0001_application_schema", _baseline),
     ("0002_analysis_listing_links", _analysis_history),
@@ -315,6 +322,7 @@ MIGRATIONS = (
     ("0021_notification_delivery", _notification_delivery),
     ("0022_notification_semantic_identity", _notification_semantic_identity),
     ("0023_notification_email_batches", _notification_email_batches),
+    ("0024_payment_method_availability", _payment_method_availability),
 )
 
 

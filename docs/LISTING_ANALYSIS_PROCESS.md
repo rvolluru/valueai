@@ -1,7 +1,108 @@
 # Jouft listing analysis: complete process
 
+Item-value confidentiality — December 18, 2026 (**server/web deployed and verified in staging and production; Android privacy APKs available, iOS privacy uploads complete with Apple processing/installation required**).
+See `docs/releases/ITEM_VALUE_PRIVACY_2026-12-18.md` for verification and native build references.
+Item valuations, retail/resale prices, ranges, comparable/pricing evidence and raw model
+pricing responses are internal data. The HTTP response boundary exposes them only to
+verified Clerk admin principals. API-key and impersonated-user responses are redacted;
+user-editable unsafe metadata never grants admin rights. Public listing/analysis projections
+allow only identity, condition, sizing, media, descriptive, job-state and match information;
+unknown listing fields are excluded by default. Private prices remain stored for admin
+review and server matching. Client trade selection uses server-filtered candidates rather
+than reconstructing price bands. Users receive a manual-review flag without its valuation.
+
+Owner creates resolve valuation from a server-saved analysis belonging to that owner;
+`analysis_value_owners` records ownership for new analyses. Owner edits preserve the stored
+private analysis/valuation rather than replacing it with omitted fields or a client value.
+Unlinked legacy analysis references cannot claim another owner's valuation. Listings without
+a usable private valuation cannot be published. Controlled service/internal analysis writes
+retain their existing trusted input path; their public HTTP responses remain redacted.
+
+User-facing listing/general assistants receive redacted state and tool results, not private
+pricing evidence. Listing-publication emails no longer include value rows. Public share
+pages/captions, match-feed titles, shipping email titles and push text omit item monetary
+values; legacy structured/currency-bearing messages are sanitized on read/dispatch. Actual
+subscription, card-payment, refund and shipping-charge amounts remain visible in checkout,
+transaction history and receipts. Existing delivered emails/push notifications cannot be
+recalled; stored valuation data is retained for admins and internal matching.
+
+
+Release verification — December 17, 2026: the server and web changes identified below were deployed to staging and production (API/worker health, web assets, authentication boundaries and runtime configuration verified). Native updates were built December 18: Android APKs are available and iOS uploads to existing TestFlight apps completed (Apple processing/installation required); see `docs/releases/MOBILE_2026-12-18.md`. See `docs/releases/SHIPPING_PAYMENTS_2026-12-17.md`.
+
+Listing sizing-system choices — December 15, 2026 (**server/web deployed December 17 to staging and production; native builds distributed December 18 (see mobile release record)**).
+Web and mobile Create/Edit Listing offer only US, EU, and IT, labelled with
+those codes. US is selected by default when no original sizing system has been
+saved; an existing saved sizing system takes precedence. Displaying this default
+does not assign a conversion to a legacy size until the user selects or enters
+a tag size. Previously saved sizes in other systems remain stored and displayed
+in the original-tag summary; reducing the choices does not convert or erase them.
+
+Condition selection UI — December 15, 2026 (**web deployed December 17 to staging and production**).
+Web Create and Edit Listing present New with Tags, New, and Like New as
+single-selection buttons, with the selected condition highlighted. Native radio
+controls preserve required selection and keyboard navigation. Saved condition
+values, analysis inputs, pricing and publication validation remain unchanged.
+
+Gemini authenticity and condition review — December 7, 2026 (**deployed December 17 to staging and production**). Admin review now consumes saved Gemini
+`item_profile.authenticity_screen` and `visual_condition_assessment`, using
+`_provider`, saved identity origin or hybrid identification provenance to identify
+Gemini output. OpenAI-only or unknown-provider output is not labelled Gemini.
+The high-value/missing-`label_ocr` rule is removed. OCR remains available for
+identification; its absence/presence and item value do not establish authenticity.
+
+`likely_counterfeit` (plus legacy adverse verdicts) creates a high-priority review
+flag. `inconclusive` with stated reasons or recommended checks creates a medium
+review flag, not a counterfeit finding. The UI shows the saved verdict, confidence,
+reasons and required checks; absent assessments show Not assessed. The AI screen
+is not presented as definitive authentication. Existing unclear-identity and low
+brand-confidence flags remain separate review reasons.
+
+Condition discrepancies compare the current user-selected listing condition with
+Gemini's visual findings. With condition confidence at least 0.55, New/New with
+tags conflicts with minimal/visible/heavy wear or excellent/pre-owned/worn tiers;
+Like New conflicts with visible/heavy wear or a worn tier. Like New permits minimal
+wear. Pristine appearance does not prove an item unused or that tags are attached.
+Missing boxes, dust bags, unreadable labels, unclear findings and invalid/low
+confidence do not create discrepancies. Highlighted findings include both the
+declared condition and Gemini wear/tier, confidence and visual evidence. Severity
+is high for heavy wear/worn tier, otherwise medium. Admin dashboard and trade
+review responses include `admin_ai_review`, `admin_auth_risk` and flags computed
+on read. No new model call, listing-condition change, repricing, publication block,
+or automatic authenticity certification is performed.
+
+Supplemental Size.ly guides — December 7, 2026 (**server/web deployed December 17 to staging and production; native builds distributed December 18 (see mobile release record)**). Web/native manual create/edit size selectors link to 36 brand guides
+listed in Size.ly's public directory. Shared `sizeChartReferences.mjs` matches
+normalized brand names and explicit aliases to known guide URLs; unknown brands
+do not get invented links. Links are labelled as third-party references. Existing
+official brand charts remain the conversion source, and Nordstrom guides are
+labelled conversion references rather than official brand charts. The Size.ly
+directory is reference coverage only: no tables were imported, no API integration
+is configured, and no additional selectable sizes or matching conversions are
+derived from these links. A licensed/authorized data source is still required to
+populate additional conversion tables. Original-tag entry remains available.
+
+EU/IT footwear sizing — December 7, 2026 (**server/web deployed December 17 to staging and production; native builds distributed December 18 (see mobile release record)**).
+Web/native create and edit selectors offer EU and IT tag sizes, including half
+sizes, and Profile/onboarding shoe preferences provide US/EU/IT system choices.
+Original tag values remain unchanged in `size_details`; `conversion_kind` records
+`brand` or `general`. Existing brand charts take precedence. Where none applies,
+adult women's/men's general guides use Nordstrom's published US/EU tables, treating
+IT footwear numbers as the corresponding EU numbers. These are labelled approximate,
+not brand-specific fit guarantees. Clothing conversions are unaffected.
+
+Marketplace shoe matching compares the listing's original tag and preferences
+through that chart. For example, the general women's chart maps EU/IT 38.5 to
+US 8.5; Theory's brand chart instead maps EU/IT 37 to US 6.5. Matching also handles
+explicitly labelled legacy EU/IT sizes without rewriting them. It uses a saved
+chart selection, explicit item-title range, or a sole applicable chart; ambiguous
+women's/men's ranges require selection before cross-system matching. Owner/viewer
+profile gender never chooses the chart. Unknown systems, unlabelled legacy numbers,
+unsupported sizes and ranges do not produce guessed US conversions. General guides:
+[women](https://www.nordstrom.com/sizeguides/2132_sizeguide.pdf) and
+[men](https://www.nordstrom.com/sizeguides/2_sizeguide.pdf).
+
 Gender-independent shopping preferences — December 7, 2026 (**committed;
-web changes not deployed; native release status in
+web deployed December 17 to staging and production; native release status in
 `docs/releases/MOBILE_2026-12-07.md`**). Web onboarding now always displays dress-size controls, including
 for Male profiles. Web onboarding/Profile and native Profile gender edits share a
 field-only update helper: changing gender does not clear sizes, categories, style
@@ -253,10 +354,10 @@ December 3, 2026; charts are not fetched dynamically during listing analysis.
 
 The listing retains nullable `size_details` in `listings.size_details_json`:
 `tag_size` (up to 24 characters), `system`, optional `chart_id`, verified
-`equivalents`, `source_url` and `verified_on`. Supported systems are US, IT, EU,
+`equivalents`, `source_url`, `verified_on` and optional `conversion_kind`. Supported systems are US, IT, EU,
 FR, UK, ALPHA, JEANS, CM and UNSPECIFIED. The original tag is displayed separately
 from equivalents on listing cards and manual review. The existing `size` field
-uses a verified US equivalent only when it is a single unambiguous numeric value;
+uses a chart-derived US equivalent only when it is a single unambiguous numeric value;
 otherwise it retains the formatted original tag. A range such as US 0–2 never
 becomes a guessed single size. Body measurements do not create conversions.
 
@@ -271,18 +372,21 @@ client-supplied conversion/source metadata. Invalid chart or tag combinations re
 422. Omitted metadata on legacy updates preserves an unchanged saved size; changing
 the legacy size discards stale metadata. Analysis merges preserve original tags and
 invalidate conversions if classification changes. Migration does not guess tag
-systems for old listings. Strict size matching accepts verified US/alpha aliases,
+systems for old listings. Strict clothing size matching accepts verified US/alpha aliases,
 never treats an Italian number as a US number, and does not expand ranges. Explicit
 UNSPECIFIED tags do not match numeric size preferences; metadata-free legacy
-listings retain existing matching behavior.
+listings retain existing clothing matching behavior. Footwear matching additionally
+uses the EU/IT rules above, with general guides marked approximate.
 
 These sizing actions do not start model calls, reprice listings, regenerate mannequin
-images or change publication gates. Chat size prompts remain unchanged.
+images or change publication gates. Shoe chat quick replies now include EU/IT sizes.
 
 
-Updated December 4, 2026 — estimated shipping parcels (**deployed in staging and production**).
-This section supersedes earlier descriptions of shipping estimates and full-allowance
-carrier quoting. Existing production behavior is unchanged until deployment.
+Estimated shipping parcels — foundation deployed December 4, 2026.
+Updated December 17, 2026: removal of fixed package caps and customer pricing
+changes below are **deployed to staging and production**, with API/worker health
+and web assets verified. Native UI changes were subsequently included in the December 18 mobile builds;
+installation of the new APK/TestFlight build is required.
 
 Identification/profile prompts now request estimated **packed** weight in ounces and
 outside packed length, width and height in inches, including protective packaging
@@ -306,23 +410,26 @@ light apparel/accessories 12 × 10 × 3; other recognized apparel 14 × 10 × 4.
 Rules are ordered; specific item types precede broad categories. These defaults
 are not a measured guarantee and do not backfill existing listing records.
 Unknown parcels require updated analysis. Explicit invalid/partial saved dimensions
-and invalid weights block quoting rather than silently buying the full allowance.
+and invalid weights block quoting rather than silently substituting a parcel.
 
 The active explicit-purchase shipping flow sends estimated packed weight and
 dimensions to Shippo `/shipments/`, rather than always sending 80 oz and
-16 × 12 × 8 inches. Estimates above 80 oz or beyond the rotated 16 × 12 × 8-inch
-standard limit are rejected. Quote confirmation persists the same parcel used
+16 × 12 × 8 inches. Positive finite estimates are not restricted by the former
+5 lb or 16 × 12 × 8-inch platform allowance; carrier rates determine availability.
+Missing, nonpositive or invalid parcel values still block quoting. Quote confirmation persists the same parcel used
 for rating; changing an estimate invalidates an unpurchased quote. Replacement
 labels require a fresh matching parcel quote. Paid-label replay/recovery retains
 the original quote and does not buy again based on later analysis changes.
 
-The user-facing quote remains **USD 12.00**. The selected carrier's actual postage
-cost is retained separately. Web/native confirmation shows the parcel weight and
-dimensions being purchased as label package details; these are no longer presented
-as a full five-pound allowance for every label. Users confirm the actual packed
-parcel does not exceed the displayed measurements. Existing labels and listing
-analyses are not regenerated by this change. Customer collection of the displayed
-flat fee remains outside this change.
+The local customer price is USD 6 when carrier cost is below USD 4.50; otherwise
+it is carrier cost plus 25%, rounded directly to the nearest whole dollar with
+half dollars rounded up. Selected carrier postage is retained separately. Local
+web/native review shows addresses, service, customer price, payment selection and
+delivery estimate without the former package-limit section or an estimated parcel
+size/weight display. Actual estimated parcel values remain stored for rating and
+confirmation invalidation. Saved-card authorization and capture use the confirmed
+customer quote. Existing labels and listing analyses are not regenerated. The
+contiguous-US geographic restriction remains in effect.
 
 
 Shoe marketplace size-to-fit — November 29, 2026 (web deployed and verified in production; native build pending):

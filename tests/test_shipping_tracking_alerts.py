@@ -20,7 +20,7 @@ def test_accepted_trade_tracking_notifies_both_participants_once(flow, monkeypat
     principal = AuthPrincipal('clerk', 'sender', {})
     quote = m.get_shipping_quote('trade', principal, db, settings)
     created = m.create_shipping_labels(
-        'trade', ShippingLabelCreateRequest(confirmed=True, rate_id=quote.rate_id),
+        'trade', ShippingLabelCreateRequest(confirmed=True, payment_method_id="card", rate_id=quote.rate_id),
         principal, db, settings,
     )
     shipment_id = created['shipments'][0]['shipment_id']
@@ -69,7 +69,7 @@ def test_background_poll_keeps_shipped_leg_until_delivery(flow, monkeypatch):
     principal = AuthPrincipal('clerk', 'sender', {})
     quote = m.get_shipping_quote('trade', principal, db, settings)
     created = m.create_shipping_labels(
-        'trade', ShippingLabelCreateRequest(confirmed=True, rate_id=quote.rate_id),
+        'trade', ShippingLabelCreateRequest(confirmed=True, payment_method_id="card", rate_id=quote.rate_id),
         principal, db, settings,
     )
     shipment_id = created['shipments'][0]['shipment_id']
@@ -100,7 +100,7 @@ def test_background_tracking_does_not_send_dropoff_reminders_after_handoff(flow,
     m, db, settings, offer, purchases = flow
     principal = AuthPrincipal('clerk', 'sender', {})
     quote = m.get_shipping_quote('trade', principal, db, settings)
-    created = m.create_shipping_labels('trade', ShippingLabelCreateRequest(confirmed=True, rate_id=quote.rate_id), principal, db, settings)
+    created = m.create_shipping_labels('trade', ShippingLabelCreateRequest(confirmed=True, payment_method_id="card", rate_id=quote.rate_id), principal, db, settings)
     db.update_trade_shipment_tracking(shipment_id=created['shipments'][0]['shipment_id'], status=status, tracking_status=status)
     monkeypatch.setattr(m, 'Database', lambda _: __import__('app.db', fromlist=['Database']).Database(db.url))
     monkeypatch.setattr(m, '_send_shipping_reminder_email_if_configured', lambda **kw: pytest.fail('Unexpected drop-off reminder'))

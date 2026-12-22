@@ -1,0 +1,80 @@
+{
+  "build": {
+    "environment": "prod",
+    "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:waitlist-ranges-20261221185049",
+    "base_image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:waitlist-hotfix-20261221183710",
+    "previous_definition": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:230",
+    "scope": [
+      "restored waitlist question",
+      "exact static-options privacy allowance",
+      "shared static choice constants"
+    ],
+    "recommendations_excluded": true,
+    "source_sha256": {
+      "access_requests.py": "68757351d1e5c8d3752d6dd1f445d1fb5245834710ddedc448ff1d20c21ca512",
+      "item_value_privacy.py": "d29d1e9d07cb7a15d2ac15c7c7d2e21f9470972750290d0bb61e861aa6b7b489",
+      "access_request_choices.py": "3c2cead79876dda89a189e987f0ade5ef05e9738da8a233a7e67dc24a8ff4cc0"
+    }
+  },
+  "deployment": {
+    "environment": "prod",
+    "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:waitlist-ranges-20261221185049",
+    "previous": {
+      "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:230",
+      "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:91"
+    },
+    "deployed": {
+      "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:231",
+      "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:92"
+    },
+    "image_digests": [
+      "sha256:c7f301910a4b08187eae9190a4f3adb376efe3445eebbde512fd3c22b0155882",
+      "sha256:c7f301910a4b08187eae9190a4f3adb376efe3445eebbde512fd3c22b0155882"
+    ],
+    "health": 200,
+    "authenticated_routes_require_login": true,
+    "background_tracking_owner": "analysis-worker",
+    "auto_track": true,
+    "runtime_credentials_preserved": true,
+    "services": [
+      {
+        "name": "valueai-mvp-api",
+        "running": 2,
+        "desired": 2
+      },
+      {
+        "name": "valueai-mvp-analysis-worker",
+        "running": 2,
+        "desired": 2
+      }
+    ]
+  },
+  "artifact_verification": {
+    "recommendation_mvp_excluded": true,
+    "self_reported_question_restored": true,
+    "graceful_options_validation_packaged": true,
+    "api_source_matches_hotfix": true
+  },
+  "live_verification": {
+    "url": "https://www.jouft.com/request-access",
+    "html_status": 200,
+    "options_status": 200,
+    "predefined_ranges": [
+      "Under $150",
+      "$150-300",
+      "$300-600",
+      "$600-1,000",
+      "$1,000+"
+    ],
+    "only_static_signup_ranges_allowed": true,
+    "actual_value_privacy_tests_passed": true,
+    "old_client_omission_compatible": true,
+    "question_present_in_live_bundle": true,
+    "recommendation_mvp_excluded": true,
+    "live_submission_sent": false,
+    "anonymous_browser_verified": true,
+    "required_question_visible": true,
+    "all_five_choices_visible": true,
+    "screenshot": "docs/qa/evidence/waitlist/2026-12-21/production-form-restored-ranges.png"
+  }
+}

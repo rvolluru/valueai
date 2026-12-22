@@ -126,6 +126,8 @@ from .trade_match_agent import build_trade_match_suggestions
 
 
 app = FastAPI(title="ValueAI Fashion Analyzer", version="0.1.0")
+from .item_value_privacy import ItemValuePrivacyMiddleware
+app.add_middleware(ItemValuePrivacyMiddleware)
 app.include_router(listing_agent_router)
 # Entrupy integration is paused. Keep its router unregistered even if a
 # runtime environment still has ENTRUPY_ENABLED=true. Source is retained in entrupy.py.
@@ -133,6 +135,8 @@ from .assistant_conversation_routes import router as assistant_conversation_rout
 app.include_router(assistant_conversation_router)
 from .match_feed import router as match_feed_router
 app.include_router(match_feed_router)
+from .style_recommendations import router as style_recommendations_router
+app.include_router(style_recommendations_router)
 
 IMAGE_ROLE_VALUES = [
     "full_front", "full_back", "side_or_profile", "brand_label",
@@ -394,6 +398,9 @@ def _listing_matches_viewer_size_preferences(
     allowed = viewer_size_prefs.get(category) or set()
     if not allowed:
         return False
+    if category == 'shoes':
+        from .listing_sizes import shoe_size_matches
+        return shoe_size_matches(listing, allowed)
     aliases = {listing_size}
     details = listing.get('size_details')
     if isinstance(details, dict) and details.get('system') == 'UNSPECIFIED':
@@ -3214,6 +3221,9 @@ def _is_expo_push_token(token: str) -> bool:
 
 
 def _send_expo_push_notification(*, db: Database, settings: Settings, notification: dict) -> str:
+    from .item_value_privacy import item_value_text
+    if not str(notification.get('type') or '').startswith(('subscription','payment')):
+        notification={**notification,**{key:item_value_text(notification.get(key) or '') for key in ('title','body')}}
     if not settings.expo_push_enabled:
         return "skipped_push"
     owner_subject = str(notification.get("owner_subject") or "").strip()
@@ -3372,6 +3382,17 @@ def like_listing(
         action_tab="marketplace",
     )
     return {"created": True, "notification": UserNotificationResponse(**notification).model_dump()}
+
+
+@app.get("/v1/me/transactions")
+def list_my_transactions(
+    starting_after: str | None = None,
+    principal: AuthPrincipal = Depends(get_request_principal),
+    db: Database = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+):
+    from .payment_history import card_transactions
+    return card_transactions(db, settings, principal.subject, starting_after)
 
 
 @app.get("/v1/me/payment-methods", response_model=PaymentMethodListResponse)
@@ -3932,6 +3953,13 @@ async def stripe_webhook(
     event_type = str(event.get("type") or "").strip()
     event_id = str(event.get("id") or "").strip()
     trial_object = (event.get("data") or {}).get("object") or {}
+    from .payment_method_maintenance import EVENTS as CARD_EVENTS, handle_event as handle_card_event
+    if event_type in CARD_EVENTS:
+        # Mark processed only after a successful refresh so Stripe retries failures.
+        updated = handle_card_event(db, settings, event)
+        if event_id:
+            db.record_stripe_webhook_event(event_id, event_type, event)
+        return {"received": True, "type": event_type, "payment_methods_updated": updated}
     if event_type in {"checkout.session.completed", "checkout.session.expired"} and (trial_object.get("metadata") or {}).get("trial_redemption_id"):
         # Fulfillment is idempotent. Mark delivery only after successful processing,
         # so a transient provider failure can be retried by Stripe.
@@ -3939,6 +3967,18 @@ async def stripe_webhook(
         if event_id:
             db.record_stripe_webhook_event(event_id, event_type, event)
         return {"received": True, "type": event_type, **result}
+    # Queue before marking the webhook: replay after a crash safely finds the same
+    # charge-keyed receipt, including when succeeded and captured both arrive.
+    if event_type in {"charge.succeeded", "charge.captured"}:
+        from .payment_receipts import queue_receipt
+        from .notification_delivery import drain
+        charge = (event.get('data') or {}).get('object') or {}
+        receipt_event = queue_receipt(db, charge)
+        if receipt_event:
+            drain(db, settings, only_event=receipt_event)
+        if event_id:
+            db.record_stripe_webhook_event(event_id, event_type, event)
+        return {"received": True, "type": event_type, "receipt_queued": bool(receipt_event)}
     if event_id and not db.record_stripe_webhook_event(event_id, event_type, event):
         return {"received": True, "type": event_type, "duplicate": True}
     data = event.get("data") if isinstance(event.get("data"), dict) else {}
@@ -4289,7 +4329,7 @@ def activate_subscription(
     if not secret_key:
         raise HTTPException(status_code=400, detail="Stripe not configured on server")
 
-    methods = db.list_payment_methods(principal.subject)
+    methods = [m for m in db.list_payment_methods(principal.subject) if m.get("is_valid", True)]
     selected_method_id = str(payload.payment_method_id or "").strip()
     selected_method = None
     if selected_method_id:
@@ -4302,6 +4342,14 @@ def activate_subscription(
         selected_method = db.get_payment_method(principal.subject, str(methods[0].get("payment_method_id") or ""))
     if selected_method is None:
         raise HTTPException(status_code=402, detail="Add a payment method before activating a paid plan")
+    if _is_expired_payment_method(selected_method):
+        from .payment_method_maintenance import refresh as refresh_card
+        try:
+            selected_method = refresh_card(db, settings, principal.subject, selected_method["payment_method_id"])
+        except Exception:
+            raise HTTPException(503, "Unable to verify updated card details. Try again shortly or add another card.")
+    if not selected_method or selected_method.get("is_valid") is False:
+        raise HTTPException(status_code=402, detail="This payment card is unavailable. Add another card.")
     provider = str(selected_method.get("provider") or "").strip().lower()
     provider_token = str(selected_method.get("provider_token") or "").strip()
     if provider != "stripe" or not provider_token:
@@ -4765,8 +4813,9 @@ def sync_stripe_payment_methods(
             is_default=False,
         )
     methods = db.list_payment_methods(principal.subject)
-    if methods and not any(m.get("is_default") for m in methods):
-        db.set_default_payment_method(principal.subject, methods[0]["payment_method_id"])
+    available_methods = [m for m in methods if m.get("is_valid", True)]
+    if available_methods and not any(m.get("is_default") for m in available_methods):
+        db.set_default_payment_method(principal.subject, available_methods[0]["payment_method_id"])
         methods = db.list_payment_methods(principal.subject)
     return PaymentMethodListResponse(items=[PaymentMethodResponse(**m) for m in methods])
 
@@ -5137,11 +5186,11 @@ def public_listing_share_page(
     title = str(listing.get("title") or "Jouft Listing").strip() or "Jouft Listing"
     brand = str(listing.get("brand") or "Unknown brand").strip() or "Unknown brand"
     condition = str(listing.get("condition") or "Unknown condition").strip() or "Unknown condition"
-    value = listing.get("estimated_value")
     description = str(listing.get("description") or listing.get("wants") or "").strip()
-    if not description:
-        price_text = f"${float(value):.0f}" if isinstance(value, (int, float)) else "N/A"
-        description = f"{brand} • {condition} • Est. {price_text}"
+    from .item_value_privacy import item_value_text
+    title=item_value_text(title)
+    brand=item_value_text(brand)
+    description=item_value_text(description or f"{brand} • {condition}")
 
     gallery = listing.get("images") if isinstance(listing.get("images"), list) else []
     primary_image = None
@@ -5296,26 +5345,14 @@ def create_admin_impersonation_session(
 def _admin_listing_auth_risk_details(listing: dict) -> list[dict]:
     details: list[dict] = []
     analysis = listing.get("analysis") if isinstance(listing.get("analysis"), dict) else {}
-    profile = analysis.get("item_profile") if isinstance(analysis.get("item_profile"), dict) else {}
-    authenticity = profile.get("authenticity_screen") if isinstance(profile.get("authenticity_screen"), dict) else {}
-    verdict = str(authenticity.get("verdict") or "").strip().lower()
     brand = str(listing.get("brand") or "").strip().lower()
     title = str(listing.get("title") or "").strip().lower()
-    label_ocr = profile.get("label_ocr")
     confidence = None
     if isinstance(analysis.get("brand"), dict):
         try:
             confidence = float(analysis["brand"].get("confidence"))
         except Exception:
             confidence = None
-    if verdict in {"fail", "failed", "suspicious", "high_risk"}:
-        details.append({
-            "code": f"authenticity_{verdict}",
-            "severity": "high",
-            "title": "Authenticity screen needs review",
-            "description": f"The AI authenticity screen returned '{verdict}'. Admin should inspect label photos, logo/hardware details, and any third-party authentication evidence before allowing this item to complete a trade.",
-            "evidence": f"authenticity_screen.verdict={verdict}",
-        })
     if brand in {"unknown", "unclear", ""} or title in {"unknown", "unidentified", "unclear"}:
         details.append({
             "code": "identity_unclear",
@@ -5332,18 +5369,8 @@ def _admin_listing_auth_risk_details(listing: dict) -> list[dict]:
             "description": "The brand detector confidence is below the admin threshold. Admin should confirm the brand manually, especially if the item is being used in a high-value trade.",
             "evidence": f"brand_confidence={confidence:.2f}; threshold=0.55",
         })
-    try:
-        estimated_value = float(listing.get("estimated_value") or 0)
-    except Exception:
-        estimated_value = 0.0
-    if estimated_value >= 1000 and not label_ocr:
-        details.append({
-            "code": "high_value_without_label_ocr",
-            "severity": "medium",
-            "title": "High-value item without label OCR evidence",
-            "description": "The estimated value is at least $1,000, but there is no label OCR evidence attached to the analysis. For high-value trades, admin should request or review close-up label/authentication images.",
-            "evidence": f"estimated_value={estimated_value:.0f}; label_ocr=missing",
-        })
+    from .admin_listing_review import gemini_review_flags
+    details.extend(gemini_review_flags(listing))
     return details
 
 
@@ -5355,8 +5382,10 @@ def _admin_listing_with_review_context(listing: dict | None) -> dict | None:
     if not listing:
         return None
     risk_details = _admin_listing_auth_risk_details(listing)
+    from .admin_listing_review import gemini_review
     return {
         **listing,
+        "admin_ai_review": gemini_review(listing),
         "admin_auth_risk": risk_details,
         "admin_auth_flags": [str(item.get("code") or "") for item in risk_details if item.get("code")],
     }
@@ -5470,7 +5499,7 @@ def admin_dashboard(
         risk_flags = [str(item.get("code") or "") for item in risk_details if item.get("code")]
         value_flags = _admin_listing_valuation_flags(listing)
         if risk_flags:
-            suspicious_listings.append({**listing, "admin_flags": risk_flags, "admin_auth_risk": risk_details})
+            suspicious_listings.append({**_admin_listing_with_review_context(listing), "admin_flags": risk_flags})
         if value_flags:
             valuation_disputes.append({**listing, "admin_flags": value_flags})
         if len(suspicious_listings) >= safe_limit and len(valuation_disputes) >= safe_limit:
@@ -5760,6 +5789,10 @@ def _create_listing_for_owner(payload, background_tasks, principal, db, settings
             if existing.get('owner_subject') != principal.subject:
                 raise HTTPException(status_code=404, detail='Listing not found')
             return ListingResponse.model_validate(existing)
+    from .item_value_privacy import private_listing_input
+    private_listing_input(payload, principal, db)
+    if payload.status == 'Active' and payload.estimated_value <= 0:
+        raise HTTPException(409, 'This listing needs manual review before publishing.')
     _require_subscription_entitlement(db, principal)
     normalized_image, normalized_images = _normalize_listing_media_for_storage(
         db=db,
@@ -6295,6 +6328,11 @@ def update_listing(
     brand_changed = previous_record is not None and previous_brand != next_brand
     effective_status = "Analyzing" if brand_changed else payload.status
     previous_analysis = (previous_record or {}).get("analysis") or {}
+    from .item_value_privacy import private_listing_input
+    private_listing_input(payload, principal, db, previous_record)
+    if payload.status == 'Active' and payload.estimated_value <= 0:
+        raise HTTPException(409, 'This listing needs manual review before publishing.')
+
     if (str(payload.status or "").casefold() == "active"
             and (previous_analysis.get("pricing_review") or {}).get("status") == "pending"):
         raise HTTPException(status_code=409, detail="This item needs manual pricing review before publishing. You do not need to set a value.")
@@ -6496,6 +6534,9 @@ def _send_support_email(
     thread_id: str,
     listing_id: str,
 ) -> str:
+    from .item_value_privacy import item_value_text
+    message=item_value_text(message)
+    heading=item_value_text(heading)
     recipient = email_recipient(settings, recipient)
     from_email = str(settings.notification_from_email or settings.ses_from_email or settings.smtp_from_email or "").strip()
     if not recipient or not from_email:
@@ -7127,9 +7168,12 @@ def _action_offer_impl(offer_id, payload, principal, db, settings):
             except Exception:
                 # Cancellation stays effective; administrators can resolve in the purchase queue.
                 log_json('shipping_cancel_refund_needs_review', offer_id=offer_id, purchase_id=row[0])
-    if str(updated.get("status") or "").lower() == "accepted":
-        # Acceptance never purchases postage. Each sender confirms their own label separately.
-        recipient_subject = str(updated.get("from_subject") or "").strip()
+    if str(updated.get("status") or "").lower() == "accepted" and str(offer.get("status") or "").lower() != "accepted":
+        # Notify the counterparty: the original requester completes final acceptance.
+        # Acceptance never purchases postage. Each member confirms their own label separately.
+        from_subject = str(updated.get("from_subject") or "").strip()
+        to_subject = str(updated.get("to_subject") or "").strip()
+        recipient_subject = to_subject if principal.subject == from_subject else from_subject
         if recipient_subject and recipient_subject != principal.subject:
             target = db.get_listing_by_id(str(updated.get("target_listing_id") or "")) or {}
             actor_name = _profile_subject_first_name(db, principal.subject) or "Someone"
@@ -7140,9 +7184,10 @@ def _action_offer_impl(offer_id, payload, principal, db, settings):
                 notification_id=str(uuid.uuid4()),
                 owner_subject=recipient_subject,
                 actor_subject=principal.subject,
+                event_key="trade-confirmed:" + offer_id,
                 type="trade-offer-accepted",
-                title="Trade accepted",
-                body=f"{actor_name} accepted your offer for {title}.",
+                title="Trade confirmed",
+                body=f"{actor_name} confirmed your trade for {title}. Open Trades to review the items and arrange shipping.",
                 entity_id=str(updated.get("offer_id") or offer_id),
                 action_tab="inbox",
             )
@@ -7562,11 +7607,9 @@ def _send_listing_published_email_if_configured(
     size = listing_display_size(listing).strip()
     city = str(listing.get("city") or "").strip()
     description = str(listing.get("description") or "").strip()
-    estimated_value = listing.get("estimated_value")
-    try:
-        value_label = f"${float(estimated_value):,.0f}"
-    except Exception:
-        value_label = ""
+    from .item_value_privacy import item_value_text
+    listing_title=item_value_text(listing_title)
+    description=item_value_text(description)
     images = listing.get("images") if isinstance(listing.get("images"), list) else []
     hero_image = str(listing.get("image") or (images[0] if images else "") or "").strip()
     hero_image_url = _absolute_public_url(settings.public_api_url, hero_image)
@@ -7580,14 +7623,13 @@ def _send_listing_published_email_if_configured(
         hero_image_url = ""
     listing_url = _absolute_public_url(settings.public_app_url, f"/?tab=market&listing={listing_id}")
     detail_rows = [
-        ("Estimated value", value_label),
         ("Brand", brand),
         ("Category", category),
         ("Condition", condition),
         ("Size", size),
         ("Location", city),
     ]
-    detail_rows = [(label, value) for label, value in detail_rows if str(value or "").strip()]
+    detail_rows = [(label, item_value_text(value)) for label, value in detail_rows if str(value or "").strip()]
     detail_lines = [_listing_email_detail(label, value) for label, value in detail_rows]
     subject = "Your listing is live on JOUFT"
     text_body = (
@@ -7979,10 +8021,11 @@ def _shippo_quote_rate(
         return {"status": "shippo_unavailable", "carrier": "USPS", "service_level": "Priority Mail", "debug": "exception while calling Shippo API"}
 
 
-def _apply_shippo_flat_rate_quote(*, settings: Settings, quote: dict[str, str]) -> dict[str, str]:
+def _apply_customer_shipping_price(*, settings: Settings, quote: dict[str, str]) -> dict[str, str]:
     if quote.get('status') != 'quoted':
         return quote
-    return {**quote, 'amount': '12.00', 'currency': 'USD'}
+    from .shipping_pricing import customer_shipping_price
+    return {**quote, 'amount': customer_shipping_price(quote.get('amount'), quote.get('currency')), 'currency': 'USD'}
 
 
 def _shippo_buy_label_from_rate(*, settings: Settings, rate_id: str, metadata: str = "") -> dict[str, str]:
@@ -8649,6 +8692,7 @@ def _create_or_refresh_trade_shipment_for_subject(
     subject: str,
     settings: Settings,
     rate_id: str | None = None,
+    payment_method_id: str | None = None,
 ) -> dict | None:
     offer_id = str(offer.get("offer_id") or "")
     if not offer_id:
@@ -8696,6 +8740,8 @@ def _create_or_refresh_trade_shipment_for_subject(
     db.commit()
     quoted = {}
     if not purchase:
+        from .shipping_payments import selected_card
+        selected_card(db, settings, subject, payment_method_id)
         snapshot = _shipping_confirmation_snapshot(sender_profile, receiver_profile,
             _estimated_shipping_weight_oz_from_listing(outbound_listing, settings),
             _estimated_shipping_dimensions_from_listing(outbound_listing))
@@ -8706,11 +8752,21 @@ def _create_or_refresh_trade_shipment_for_subject(
         quoted = json.loads(original_quote[0]) if original_quote else {}
 
     def buy(metadata):
-        result = _shippo_buy_label_from_rate(settings=settings, rate_id=str(rate_id or ''), metadata=metadata)
+        result = _shippo_buy_label_from_rate(settings=settings, rate_id=str(purchase[1] if purchase else rate_id or ''), metadata=metadata)
         return {**result, 'confirmed_parcel': quoted.get('parcel'), 'confirmed_addresses': {key: quoted.get(key) for key in ('from', 'to')}, 'purchased_at': datetime.now(timezone.utc).isoformat(), 'amount': quoted.get('provider_amount'), 'currency': quoted.get('provider_currency')}
     from .shippo_purchase_recovery import recover
-    label_result = purchase_once(db, offer_id=offer_id, subject=subject, rate_id=str(rate_id or ''), buy=buy,
-        reconcile=lambda metadata, previous: recover(settings, metadata, previous))
+    from .shipping_payments import paid_label, capture_payment
+    def paid_buy(metadata):
+        return paid_label(db, settings, metadata, subject, payment_method_id, buy, customer_quote=quoted)
+    def reconcile_paid(metadata, previous):
+        if previous.get('payment') and not previous.get('provider_started'):
+            return paid_label(db, settings, metadata, subject, payment_method_id, buy, previous, customer_quote=quoted)
+        recovered = recover(settings, metadata, previous)
+        if recovered and recovered.get('status') == 'label_created':
+            return capture_payment(db, settings, metadata.removeprefix('jouft:'), recovered)
+        return recovered
+    label_result = purchase_once(db, offer_id=offer_id, subject=subject, rate_id=str(rate_id or ''), buy=paid_buy,
+        reconcile=reconcile_paid)
     confirmed_addresses = label_result.get('confirmed_addresses') or quoted
     for role, profile in [('from', sender_profile), ('to', receiver_profile)]:
         confirmed = confirmed_addresses.get(role)
@@ -8791,10 +8847,11 @@ def _shipping_confirmation_snapshot(from_addr, to_addr, weight, dimensions=None)
         parcel = validate_parcel(weight, dimensions or {})
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
-    return {'from': {k: from_addr.get(k) or '' for k in fields},
+    from .shipping_pricing import PRICING_POLICY
+    return {'pricing_policy': PRICING_POLICY, 'from': {k: from_addr.get(k) or '' for k in fields},
             'to': {k: to_addr.get(k) or '' for k in fields},
             'parcel': parcel,
-            'limitations': 'USD 12 each way. Maximum packed weight 5 lb (80 oz); outside dimensions at most 16 × 12 × 8 inches (rotate box to compare). Contiguous 48 US states and DC only. Larger or heavier packages are not supported; contact support before purchasing.'}
+            'limitations': 'Review the quoted price for your shipping label before purchasing. Shipping is supported within the contiguous 48 US states and Washington, DC only.'}
 
 
 @app.post("/v1/offers/{offer_id}/shipping-quote", response_model=ShippingQuoteResponse)
@@ -8833,7 +8890,7 @@ def get_shipping_quote(
     )
     from .shipping_rate_logs import save_rate_log
     save_rate_log(db, offer_id=offer_id, subject=principal.subject, listing_id=from_listing_id, quote=quote)
-    display_quote = _apply_shippo_flat_rate_quote(settings=settings, quote=quote)
+    display_quote = _apply_customer_shipping_price(settings=settings, quote=quote)
     confirmation = _shipping_confirmation_snapshot(from_addr, to_addr, _estimated_shipping_weight_oz_from_listing(outbound_listing, settings), _estimated_shipping_dimensions_from_listing(outbound_listing))
     expires_at = None
     if display_quote.get('rate_id') and display_quote.get('status') == 'quoted':
@@ -8914,6 +8971,7 @@ def create_shipping_labels(
             subject=principal.subject,
             settings=settings,
             rate_id=payload.rate_id,
+            payment_method_id=payload.payment_method_id,
         )
     shipments_all = [_hydrate_shipment_party_fields(db, s) for s in db.list_shipments_for_offer(offer_id)]
     shipments = _visible_shipments_for_subject(shipments=shipments_all, subject=principal.subject)
@@ -11777,6 +11835,8 @@ async def analyze(
         'item_size': item_size, 'user_condition': user_condition_grade, 'category': category,
         'brand_override': identity_brand_override}
     db.insert_analysis(analysis_id, item_id, response_payload)
+    db.execute(f"INSERT INTO analysis_value_owners (analysis_id,owner_subject) VALUES ({db.param},{db.param}) ON CONFLICT(analysis_id) DO NOTHING", (analysis_id,principal.subject))
+    db.commit()
     if user_condition_grade is not None:
         db.insert_condition_feedback(
             str(uuid.uuid4()),

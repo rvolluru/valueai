@@ -39,17 +39,28 @@ def flow(tmp_path,monkeypatch):
     calls=[]
     def provider(**kw):calls.append(kw);return {'status':'label_created','transaction_id':'tx','label_url':'https://label','tracking_number':'TRACK','carrier':'USPS','service_level':'Ground'}
     monkeypatch.setattr(main,'_shippo_buy_label_from_rate',provider)
-    yield main,d,Settings(shippo_api_key='test',shippo_flat_rate_enabled=False),offer,calls
+    from app import shipping_payments
+    monkeypatch.setattr(d,'get_payment_method',lambda subject,mid: {'payment_method_id':mid,'provider':'stripe','provider_token':'pm_test','exp_month':12,'exp_year':2099,'brand':'visa','last4':'4242'} if mid=='card' else None)
+    monkeypatch.setattr(d,'get_stripe_customer_id',lambda subject:'cus_test')
+    authorized={}
+    def stripe(settings,path,data=None,key=None):
+        if path=='payment_intents':
+            authorized['amount']=data['amount']
+            return {'id':'pi_test','status':'requires_capture'}
+        if path.endswith('/capture'):return {'id':'pi_test','status':'succeeded','amount_received':authorized['amount'],'currency':'usd'}
+        return {'id':'pi_test','status':'requires_capture'}
+    monkeypatch.setattr(shipping_payments,'_stripe',stripe)
+    yield main,d,Settings(shippo_api_key='test',stripe_secret_key='sk_test_fake',shippo_flat_rate_enabled=False),offer,calls
     d.close()
 
 
 def test_explicit_confirm_quote_then_one_label_and_read_only_reprint(flow):
     m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{})
     with pytest.raises(HTTPException):m.create_shipping_labels('trade',ShippingLabelCreateRequest(),p,d,s)
-    with pytest.raises(HTTPException):m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id='fake'),p,d,s)
+    with pytest.raises(HTTPException):m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id='fake'),p,d,s)
     assert calls==[]
     q=m.get_shipping_quote('trade',p,d,s);assert q.confirmation['parcel']['weight_oz']>0 and q.expires_at
-    payload=ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id)
+    payload=ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id)
     first=m.create_shipping_labels('trade',payload,p,d,s);assert first['count']==1
     second=m.create_shipping_labels('trade',payload,p,d,s);assert second['shipments'][0]['shipment_id']==first['shipments'][0]['shipment_id']
     assert len(calls)==1 and calls[0]['metadata'].startswith('jouft:')
@@ -67,7 +78,7 @@ def test_nonparticipant_and_unaccepted_trade_cannot_purchase(flow):
 
 
 def test_crash_saving_shipment_recovers_paid_label_without_buying_again(flow,monkeypatch):
-    m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{});q=m.get_shipping_quote('trade',p,d,s);payload=ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id)
+    m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{});q=m.get_shipping_quote('trade',p,d,s);payload=ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id)
     insert=d.insert_trade_shipment
     monkeypatch.setattr(d,'insert_trade_shipment',lambda **kw:(_ for _ in ()).throw(RuntimeError('DB interruption')))
     with pytest.raises(RuntimeError):m.create_shipping_labels('trade',payload,p,d,s)
@@ -112,11 +123,11 @@ def test_cancellation_requests_refunds_but_does_not_repurchase(flow,monkeypatch)
     assert result.status=='cancelled' and refunds==['id'] and calls==[]
 
 
-def test_flat_display_price_does_not_replace_actual_provider_postage_cost(flow):
+def test_customer_price_does_not_replace_actual_provider_postage_cost(flow):
     m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{});s.shippo_flat_rate_enabled=True
     q=m.get_shipping_quote('trade',p,d,s)
-    assert q.amount==s.shippo_flat_rate_amount
-    response=m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    assert q.amount=='11.00'
+    response=m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id),p,d,s)
     assert response['shipments'][0]['shipping_cost_amount']=='9'
 
 @pytest.mark.parametrize('state,country', [('HI','US'),('AK','US'),('PR','US'),('AE','US'),('TX','CA')])
@@ -131,7 +142,7 @@ def test_standard_policy_and_estimate():
     _require_standard_shipping_region({'state':'DC','country':'US'},{'state':'CA','country':'US'})
     snapshot=_shipping_confirmation_snapshot({}, {}, 12, {'length':12,'width':10,'height':3})
     assert snapshot['parcel']=={'weight_oz':12.0,'length':12,'width':10,'height':3,'distance_unit':'in'}
-    assert '12 each way' in snapshot['limitations']
+    assert 'quoted price' in snapshot['limitations']
     estimate=_shipping_delivery_estimate({'estimated_days':3})
     assert estimate['estimated_arrival_date'] and 'if handed to the carrier today' in estimate['delivery_estimate']
     assert _shipping_delivery_estimate({})['estimated_arrival_date'] is None
@@ -155,7 +166,7 @@ def test_shippo_receives_estimated_parcel_and_preserves_carrier_estimate(monkeyp
     quote=main._shippo_quote_rate(settings=Settings(shippo_api_key='test'),from_addr=address,to_addr=address,parcel_weight_oz=12,parcel_dimensions={'length':12,'width':10,'height':3})
     assert sent[0]['parcels'][0]=={'length':'12.0','width':'10.0','height':'3.0','distance_unit':'in','weight':'12.0','mass_unit':'oz'}
     assert quote['amount']=='13.25' and quote['estimated_arrival_date']
-    assert main._apply_shippo_flat_rate_quote(settings=Settings(),quote=quote)['amount']=='12.00'
+    assert main._apply_customer_shipping_price(settings=Settings(),quote=quote)['amount']=='17.00'
 
 
 def test_expired_label_replacement_is_durable_and_retry_does_not_buy_twice(flow,monkeypatch):
@@ -165,14 +176,14 @@ def test_expired_label_replacement_is_durable_and_retry_does_not_buy_twice(flow,
     from app.shipping_admin import get_purchase
     m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{})
     q=m.get_shipping_quote('trade',p,d,s)
-    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id),p,d,s)
     purchase_id=d.fetchone('SELECT purchase_id FROM shipping_label_purchases')[0]
     old=get_purchase(d,purchase_id)['result'];old['purchased_at']=(datetime.now(timezone.utc)-timedelta(days=31)).isoformat()
     reconcile_result(d,purchase_id,old)
     def refund(db,settings,pid,actor):
         result=get_purchase(db,pid)['result'];result['refund']={'status':'PENDING'};reconcile_result(db,pid,result);return result
     monkeypatch.setattr('app.shipping_admin.refund_purchase',refund)
-    payload=ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id,refresh_purchase_id=purchase_id)
+    payload=ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id,refresh_purchase_id=purchase_id)
     m.create_shipping_labels('trade',payload,p,d,s)
     m.create_shipping_labels('trade',payload,p,d,s)
     assert len(calls)==2
@@ -184,10 +195,10 @@ def test_expired_label_replacement_is_durable_and_retry_does_not_buy_twice(flow,
 def test_young_label_cannot_be_replaced(flow,monkeypatch):
     m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{})
     q=m.get_shipping_quote('trade',p,d,s)
-    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id),p,d,s)
     purchase_id=d.fetchone('SELECT purchase_id FROM shipping_label_purchases')[0]
     with pytest.raises(HTTPException) as e:
-        m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id,refresh_purchase_id=purchase_id),p,d,s)
+        m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id,refresh_purchase_id=purchase_id),p,d,s)
     assert e.value.status_code==409 and len(calls)==1
 
 
@@ -196,11 +207,11 @@ def test_refund_uncertain_blocks_replacement_and_retains_original_purchase(flow,
     from app.label_purchases import reconcile_result
     from app.shipping_admin import get_purchase
     m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{});q=m.get_shipping_quote('trade',p,d,s)
-    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id),p,d,s)
     pid=d.fetchone('SELECT purchase_id FROM shipping_label_purchases')[0]
     old=get_purchase(d,pid)['result'];old['purchased_at']=(datetime.now(timezone.utc)-timedelta(days=31)).isoformat();reconcile_result(d,pid,old)
     monkeypatch.setattr('app.shipping_admin.refund_purchase',lambda *a:{'refund':{'status':'uncertain'}})
-    with pytest.raises(HTTPException):m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id,refresh_purchase_id=pid),p,d,s)
+    with pytest.raises(HTTPException):m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id,refresh_purchase_id=pid),p,d,s)
     assert len(calls)==1 and d.fetchone('SELECT purchase_id FROM shipping_label_purchases')[0]==pid
     assert d.fetchone('SELECT count(*) FROM shipping_label_purchase_history')[0]==0
 
@@ -209,7 +220,7 @@ def test_legacy_missing_receive_snapshots_can_use_reviewed_profile_addresses(flo
     m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{})
     o['from_receive_address']=None;o['to_receive_address']={'full_name':'Member','country':'US'}
     q=m.get_shipping_quote('trade',p,d,s)
-    response=m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    response=m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id),p,d,s)
     assert response['count']==1 and len(calls)==1
 
 
@@ -242,7 +253,7 @@ def test_legacy_placeholder_gets_confirmed_addresses_for_label_download(flow):
     m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{})
     d.execute("INSERT INTO trade_shipments (shipment_id,offer_id,from_subject,to_subject,from_listing_id,to_listing_id,carrier,service_level,tracking_number,label_url,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",('legacy','trade','sender','recipient','listing1','listing2','USPS','Priority Mail','TRD-placeholder','','awaiting_address','now','now'));d.commit()
     q=m.get_shipping_quote('trade',p,d,s)
-    response=m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),p,d,s)
+    response=m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id),p,d,s)
     saved=d.get_trade_shipment_by_id('legacy')
     assert saved['from_address_line1']==q.confirmation['from']['line1']
     assert saved['to_address_line1']==q.confirmation['to']['line1']
@@ -299,7 +310,7 @@ def test_shipping_progress_exposes_both_legs_without_other_partys_label_or_addre
     assert result['shipping_progress']==[{'from_subject':'sender','tracking_status':'TRANSIT','status':'label_created'}, {'from_subject':'recipient','tracking_status':'PRE_TRANSIT','status':'label_created'}]
 
 
-def test_quote_binds_estimated_parcel_and_keeps_flat_price(flow,monkeypatch):
+def test_quote_binds_estimated_parcel_and_customer_price(flow,monkeypatch):
     m,d,s,o,calls=flow
     s.shippo_flat_rate_enabled=True
     profile={'estimated_weight_oz':24,'estimated_length_in':12,'estimated_width_in':10,'estimated_height_in':4}
@@ -313,10 +324,82 @@ def test_quote_binds_estimated_parcel_and_keeps_flat_price(flow,monkeypatch):
     q=m.get_shipping_quote('trade',principal,d,s)
     assert requests[0]['parcel_weight_oz']==24
     assert requests[0]['parcel_dimensions']=={'length':12,'width':10,'height':4}
-    assert q.amount=='12.00'
+    assert q.amount=='9.00'
     assert q.confirmation['parcel']=={'weight_oz':24,'length':12,'width':10,'height':4,'distance_unit':'in'}
     profile['estimated_length_in']=13
     with pytest.raises(HTTPException) as error:
-        m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id),principal,d,s)
+        m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id="card",rate_id=q.rate_id),principal,d,s)
     assert error.value.status_code==409
     assert calls==[]
+
+
+def test_missing_or_foreign_card_blocks_carrier_purchase(flow):
+    m,d,s,o,calls=flow;p=AuthPrincipal('clerk','sender',{})
+    q=m.get_shipping_quote('trade',p,d,s)
+    for method in [None,'foreign']:
+        with pytest.raises(HTTPException) as error:
+            m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,rate_id=q.rate_id,payment_method_id=method),p,d,s)
+        assert error.value.status_code==402
+    assert calls==[]
+    assert d.fetchone('SELECT COUNT(*) FROM shipping_label_purchases')[0]==0
+
+
+@pytest.mark.parametrize('carrier_cost,customer_price,cents', [
+    ('2','6.00',600), ('3','6.00',600), ('4.49','6.00',600),
+    ('4.50','6.00',600), ('8','10.00',1000), ('11.93','15.00',1500),
+])
+def test_carrier_rate_stays_separate_from_quoted_card_charge(flow,monkeypatch,carrier_cost,customer_price,cents):
+    m,d,s,o,calls=flow
+    monkeypatch.setattr(m,'_shippo_quote_rate',lambda **kw:{'status':'quoted','rate_id':'rate','amount':carrier_cost,'currency':'USD','carrier':'USPS','service_level':'Ground'})
+    p=AuthPrincipal('clerk','sender',{})
+    q=m.get_shipping_quote('trade',p,d,s)
+    assert q.amount==customer_price
+    response=m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id='card',rate_id=q.rate_id),p,d,s)
+    assert response['shipments'][0]['shipping_cost_amount']==carrier_cost
+    assert calls[0]['rate_id']=='rate'
+    transaction=d.fetchone('SELECT amount,status FROM payment_transactions')
+    assert tuple(transaction)==(cents,'succeeded')
+    import json
+    purchase=json.loads(d.fetchone('SELECT result_json FROM shipping_label_purchases')[0])
+    assert purchase['payment']['amount']==cents
+    assert purchase['payment']['provider_amount']==carrier_cost
+    assert f'USD {customer_price}' in purchase['payment']['authorization_text']
+    m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id='card',rate_id=q.rate_id),p,d,s)
+    assert len(calls)==1
+
+
+def test_unpurchased_quote_from_previous_pricing_policy_requires_refresh(flow):
+    import json
+    m,d,s,o,calls=flow
+    p=AuthPrincipal('clerk','sender',{})
+    q=m.get_shipping_quote('trade',p,d,s)
+    saved=json.loads(d.fetchone('SELECT snapshot_json FROM shipping_label_quotes')[0])
+    saved.pop('pricing_policy')
+    saved['amount']='12.00'
+    d.execute('UPDATE shipping_label_quotes SET snapshot_json=?',(json.dumps(saved),));d.commit()
+    with pytest.raises(HTTPException) as error:
+        m.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id='card',rate_id=q.rate_id),p,d,s)
+    assert error.value.status_code==409
+    assert not calls
+    assert d.fetchone('SELECT COUNT(*) FROM payment_transactions')[0]==0
+
+
+def test_larger_parcel_can_be_quoted_and_purchased_without_old_flat_allowance(flow,monkeypatch):
+    main,db,settings,offer,postage=flow
+    profile={'estimated_weight_oz':160,'estimated_length_in':20,'estimated_width_in':16,'estimated_height_in':10}
+    monkeypatch.setattr(db,'get_listing_by_id',lambda _:{'category':'handbag','analysis':{'item_profile':{'shipping_profile':profile}}})
+    sent=[]
+    def quote(**kwargs):
+        sent.append(kwargs)
+        return {'status':'quoted','rate_id':'large-rate','amount':'20.00','currency':'USD','carrier':'USPS','service_level':'Ground'}
+    monkeypatch.setattr(main,'_shippo_quote_rate',quote)
+    p=AuthPrincipal('clerk','sender',{})
+    q=main.get_shipping_quote('trade',p,db,settings)
+    assert sent[0]['parcel_weight_oz']==160
+    assert sent[0]['parcel_dimensions']=={'length':20,'width':16,'height':10}
+    assert 'allowance' not in q.confirmation
+    assert '5 lb' not in q.confirmation['limitations']
+    assert q.amount=='25.00'
+    main.create_shipping_labels('trade',ShippingLabelCreateRequest(confirmed=True,payment_method_id='card',rate_id=q.rate_id),p,db,settings)
+    assert len(postage)==1 and postage[0]['rate_id']=='large-rate'
+    assert db.fetchone('SELECT amount FROM payment_transactions')[0]==2500

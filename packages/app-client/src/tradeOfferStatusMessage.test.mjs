@@ -21,3 +21,16 @@ test('shipping status requires carrier movement and accounts for both participan
  assert.equal(status('exception','transit'),'Shipping issue — view trade')
  assert.equal(message(offer,true,'Mona',[{from_subject:'me',tracking_status:'transit'}]),'Your item in transit')
 })
+
+test('trade-card details action follows exchange selection and confirmation',async()=>{
+ const {tradeOfferDetailsAction}=await import('./tradeOffers.js')
+ for(const status of ['requested','pending',' Pending ',undefined]) {
+  assert.equal(tradeOfferDetailsAction({status}),null)
+ }
+ for(const status of ['proposed','countered',' Proposed ']) {
+  assert.equal(tradeOfferDetailsAction({status}),'Review proposal')
+ }
+ for(const status of ['accepted','completed','declined','cancelled','expired']) {
+  assert.equal(tradeOfferDetailsAction({status}),'View trade details')
+ }
+})

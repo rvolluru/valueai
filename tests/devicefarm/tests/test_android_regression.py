@@ -33,7 +33,7 @@ def require(fixtures, key):
 
 
 @pytest.mark.parametrize('tab,heading', [('Market', 'Marketplace'), ('Closet', 'My Closet'),
-                                        ('Inbox', 'Trade Inbox'), ('Profile', 'SETTINGS')])
+                                        ('Trades', 'OFFERS'), ('Profile', 'SETTINGS')])
 def test_navigation(ui, tab, heading):
     ui.tab(tab, heading)
     ui.wait(heading)
@@ -211,9 +211,9 @@ def test_second_account_published_gallery(ui, fixtures, decision):
 
 @pytest.mark.parametrize('filter_label', ['Active', 'Closed'])
 def test_trade_inbox_filters(ui, filter_label):
-    ui.tab('Inbox', 'Trade Inbox')
+    ui.tab('Trades', 'OFFERS')
     ui.tap(filter_label)
-    ui.wait('Trade Inbox')
+    ui.wait('OFFERS')
     assert not ui.has('Something went wrong')
 
 

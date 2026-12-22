@@ -64,7 +64,7 @@ def main():
             for photo in photos: z.write(photo, 'fixtures/' + photo.name)
     spec = args.output / (args.scenario + '-spec.yml')
     spec.write_text((source / 'android-regression-test-spec.yml').read_text().replace(
-        'JOUFT_TEST_SCENARIO=android_smoke', 'JOUFT_TEST_SCENARIO=' + args.scenario))
+        'JOUFT_TEST_SCENARIO=android_full', 'JOUFT_TEST_SCENARIO=' + args.scenario))
     if args.workflow:
         spec.write_text(spec.read_text().replace('python run_remote.py', 'JOUFT_TEST_WORKFLOW_CASES=' + ','.join(args.workflow) + ' python run_remote.py'))
     metadata = {'scenario': args.scenario, 'package': str(archive), 'spec': str(spec),

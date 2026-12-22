@@ -278,7 +278,7 @@ def drain(db, settings, only_event=None, limit=100):
         with transaction(db) as (c, p):
             c.execute(f'''SELECT d.event_id,d.owner_subject,d.channel,e.payload_json FROM notification_deliveries d
                 JOIN notification_events e ON e.event_id=d.event_id
-                WHERE d.channel='push' AND d.state='pending' AND d.next_attempt_at<={p} AND e.expires_at>={p}
+                WHERE d.channel IN ('push','payment_email') AND d.state='pending' AND d.next_attempt_at<={p} AND e.expires_at>={p}
                 AND d.attempts<{p}''' + (f' AND d.event_id={p}' if only_event else '') +
                 ' ORDER BY d.next_attempt_at,d.event_id LIMIT 1' + (' FOR UPDATE OF d SKIP LOCKED' if p == '%s' else ''),
                 (now.isoformat(), now.isoformat(), MAX_ATTEMPTS) + ((only_event,) if only_event else ()))
@@ -304,8 +304,14 @@ def drain(db, settings, only_event=None, limit=100):
             if payload['kind'] == 'label':
                 trade = db.get_trade_offer_by_id(payload['offer_id'])
                 obsolete = not current or canonical(current.get('status')) != 'label_created' or current.get('tracking_number') != payload.get('tracking_number') or bool(trade and trade.get('status') != 'accepted')
+            if payload['kind'] == 'card_expiring':
+                from .payment_method_maintenance import reminder_is_current
+                obsolete = not reminder_is_current(db, owner, payload)
             if obsolete:
                 result = 'skipped_superseded'
+            elif channel == 'payment_email':
+                from .payment_receipts import send_receipt
+                result = send_receipt(db, settings, owner, payload)
             elif channel == 'push':
                 result = main._send_expo_push_notification(db=db, settings=settings, notification=recipient['notification']) or 'sent_test'
             state = 'sent' if result.startswith('sent') else 'pending' if result.startswith('rejected_') else 'unknown' if result.startswith(('unknown_', 'failed_')) else 'skipped'

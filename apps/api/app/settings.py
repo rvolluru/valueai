@@ -133,6 +133,7 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     openai_api_key: str | None = None
     listing_assistant_model: str = "gpt-5-mini"
+    style_recommendations_model: str = "gpt-6.1-sol"
     listing_agent_enabled: bool = False
     assistant_conversations_enabled: bool = False
     listing_agent_max_steps: int = Field(default=6, ge=1, le=12)
@@ -190,6 +191,7 @@ class Settings(BaseSettings):
     stripe_secret_key: str | None = None
     stripe_publishable_key: str | None = None
     stripe_webhook_secret: str | None = None
+    payment_method_maintenance_enabled: bool = True
     paypal_client_id: str | None = None
     shippo_api_key: str | None = None
     shippo_api_base_url: str = "https://api.goshippo.com"

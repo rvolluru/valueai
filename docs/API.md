@@ -361,7 +361,7 @@ No password, Clerk account creation, or subscription is triggered. Each successf
 submission queues an internal notification to admin@jouft.com through existing
 SES/SMTP settings; no applicant email is sent.
 
-- `GET /v1/access-request-options`: public states, size/range choices, curated
+- `GET /v1/access-request-options`: public states, size and listing-quantity choices, curated
   mid/high-end brands, and the exact contact-consent wording.
 - `POST /v1/access-requests`: public JSON submission; all fields required:
   `first_name`, `email`, `city`, `state` (US two-letter code), `clothing_size`
@@ -369,9 +369,14 @@ SES/SMTP settings; no applicant email is sent.
   US sizes 5–12 in half steps; both size fields are arrays, with legacy single
   fixed-option strings accepted and normalized to arrays), `owned_brands`, `wanted_brands`
   (1–5 distinct names each, custom names allowed, at most 80 characters per name),
-  `listing_quantity` (`1-5`, `6-10`, `11-20`, `20+`), `typical_value`
-  (`Under $150`, `$150-300`, `$300-600`, `$600-1,000`, `$1,000+`), and
+  `listing_quantity` (`1-5`, `6-10`, `11-20`, `20+`), and
   `email_consent: true`. Optional `website` is an empty honeypot field.
+  The public form requires a self-reported `typical_value` selection from the five
+  predefined ranges returned as `typical_values` in the public options response.
+  This static signup preference is not a computed listing valuation. The API
+  remains optional/nullable for compatibility with older clients. Actual submitted
+  preferences are visible only to admins. Production restoration was verified
+  December 21, 2026; staging has not received this fix.
   Returns HTTP 201 and a generic receipt; validation errors are HTTP 422,
   honeypot submissions HTTP 400, and more than five attempts per normalized
   email per UTC hour HTTP 429. A repeat email updates the existing request,
@@ -472,7 +477,7 @@ during development checks; staging provider acceptance remains required before r
 
 ### Standard shipping allowance — November 29, 2026 (production web/API verified; native build pending)
 
-New quotes use a fixed USD 12.00 customer price per outbound leg, independent of the legacy flat-rate environment settings. Shippo receives a 16 × 12 × 8 inch parcel at 80 oz (5 lb), including packaging, so the label covers the full allowance rather than an item-weight estimate. Both origin and destination must be in the contiguous 48 US states or DC; AK, HI, territories, military addresses and international addresses are rejected before quoting or a new purchase. Existing purchased labels remain available for recovery/reprint. Packages exceeding any allowance require support; custom quoting is not implemented.
+New quotes use the customer shipping-price rule documented below, independent of the legacy flat-rate environment settings. Shippo receives a 16 × 12 × 8 inch parcel at 80 oz (5 lb), including packaging, so the label covers the full allowance rather than an item-weight estimate. Both origin and destination must be in the contiguous 48 US states or DC; AK, HI, territories, military addresses and international addresses are rejected before quoting or a new purchase. Existing purchased labels remain available for recovery/reprint. Packages exceeding any allowance require support; custom quoting is not implemented.
 
 `ShippingQuoteResponse` includes `confirmation.limitations`, nullable `estimated_arrival_date`, and `delivery_estimate`. A carrier `estimated_days` value produces a weekday-based date assuming handoff today (UTC date); this is not Shippo Estimate API, does not model holidays/cutoffs, and is explicitly conditional and not guaranteed. Missing carrier estimates display unavailable. Web and native purchase confirmations show the limits and estimate. Existing durable purchase/recovery behavior remains unchanged. Provider postage cost remains separate from the customer-facing price; the flat display price does not implement a separate payment capture or guarantee postage below USD 12. Carrier selection still prefers cheapest USPS, falling back to cheapest returned rate.
 
@@ -518,7 +523,7 @@ Accepted trade records and the authorized shipping-label response include `shipp
 
 ### Estimated-parcel carrier rates — December 3, 2026 (local; not deployed)
 
-The explicit shipping quote sends the listing's estimated packed weight and outside dimensions to Shippo. New analysis profiles store estimated_length_in, estimated_width_in and estimated_height_in alongside estimated_weight_oz; recognized legacy listings use item-type estimates without mutating their analysis. Unknown/invalid estimates and parcels over 80 oz or the rotated 16 × 12 × 8-inch limit return HTTP 400. Confirmation includes the rated parcel and user-facing USD 12.00; actual selected carrier postage cost stays separate. Purchase/replacement requires the current estimated parcel to match the confirmed quote. Paid-label recovery/reprint uses the original purchase/quote rather than requiring new estimates. Confirmation UI shows label package details and asks users to verify their actual packed parcel does not exceed those values. Existing labels are unaffected; this change does not collect the displayed customer flat fee.
+The explicit shipping quote sends the listing's estimated packed weight and outside dimensions to Shippo. New analysis profiles store estimated_length_in, estimated_width_in and estimated_height_in alongside estimated_weight_oz; recognized legacy listings use item-type estimates without mutating their analysis. Unknown/invalid estimates and parcels over 80 oz or the rotated 16 × 12 × 8-inch limit return HTTP 400. Confirmation includes the rated parcel and user-facing quoted price; actual selected carrier postage cost stays separate. Purchase/replacement requires the current estimated parcel to match the confirmed quote. Paid-label recovery/reprint uses the original purchase/quote rather than requiring new estimates. Confirmation UI shows label package details and asks users to verify their actual packed parcel does not exceed those values. Existing labels are unaffected; this change does not collect the displayed customer flat fee.
 
 ### Brand/category manual size selection — December 3, 2026 (local; not deployed)
 
@@ -615,3 +620,227 @@ SES send clients set `total_max_attempts=1` so SDK transport retries cannot bypa
 the ledger. Fresh notification history uses ingestion time for foreground cursors;
 quiet historical backfill retains event time. Existing native apps require the new
 client binary to use the single-alert-path/persistent-cursor behavior.
+
+### Shipping payment selection and maximum allowance — December 8, 2026 (local; not deployed)
+
+This section supersedes earlier statements above that flat-rate shipping is display
+only or that purchase confirmations show item-weight estimates. Carrier quoting
+still uses internal estimated parcel data; confirmations now separately return
+`confirmation.allowance` (80 oz, 16 × 12 × 8 in). Web/native show this maximum
+customer allowance, not the estimated parcel. The quote snapshot continues to bind
+actual rate inputs, addresses and expiry.
+
+Before confirming purchase, both clients refresh saved payment methods, display a
+valid saved Stripe card (default preselected), allow another card selection and
+provide Add or manage payment methods. That action cancels the purchase review and
+opens Profile → Subscription; return to the trade after saving a card to review a
+fresh quote. Purchase is disabled without a valid selected card. Expired/non-Stripe
+methods are excluded. This flow supports saved card payments, not a new direct
+wallet/PayPal checkout.
+
+`POST /v1/offers/{offer_id}/shipping-labels` additionally accepts
+`payment_method_id`, required for a new purchase. The server validates caller
+ownership, expiration and Stripe customer configuration before buying postage.
+Existing paid labels and legacy saved labels are returned without a new charge.
+New purchases authorize the customer amount stored in the confirmed quote on the selected card with manual capture,
+then buy postage, then capture after a real carrier label is obtained. Purchase
+IDs supply stable Stripe authorization/capture/refund idempotency keys, as well as
+Shippo transaction metadata. Card selection, masked details, confirmation text and
+payment state persist in the durable purchase JSON. Successful capture is recorded
+in the general payment transaction ledger under `shipping:<purchase_id>`.
+
+A definite card decline is archived as `payment_rejected` before any Shippo call,
+allowing a new card attempt. Unknown authorization/capture/postage outcomes stay
+blocked for reconciliation rather than issuing a second purchase. A temporary
+card hold may remain while an uncertain postage result is reconciled. Recovery
+uses the original intent and label; it does not repeat the carrier purchase. An
+unknown authorization without an intent ID cannot be retried after 23 hours (before
+Stripe's minimum idempotency retention window). Expired authorizations do not
+permit a carrier purchase. Cards requiring additional authentication are rejected
+with an actionable error; an interactive 3-D Secure payment step is not implemented
+in this saved-card flow.
+
+Admin reconciliation captures an authorized payment once a real label is verified.
+An unused-label refund confirmed SUCCESS by Shippo requests a full refund of the original Stripe payment amount, including through the refund-status endpoint. Pending or uncertain Shippo
+refunds do not claim a completed card refund. These transitions remain separate
+from subscription charges. No new database migration is needed; existing purchase,
+history and payment-transaction tables are used.
+
+### Customer shipping price — December 17, 2026 (local implementation; not deployed)
+
+For a positive USD selected carrier rate strictly below USD 4.50 (75% of USD 6),
+the customer price is USD 6.00. At USD 4.50 or above, the price is the carrier
+rate multiplied by 1.25, rounded directly to the nearest whole dollar using
+decimal half-up rounding (50 cents rounds up). No intermediate cent rounding is
+applied. USD 4.49 and USD 4.50 both cost the customer USD 6.00. USD 6.00 costs
+USD 8.00, and USD 8.00 costs USD 10.00. Invalid, missing,
+nonpositive or non-USD carrier rates cannot produce purchasable quotes.
+
+The selected Shippo rate and actual postage amount are unchanged. The server
+stores carrier and customer prices separately in the 15-minute quote and the
+durable payment record. The customer cannot supply the charged amount. Web and
+mobile checkout show the quoted customer price beside payment selection and
+authorization text. The former fixed 5 lb and 16 × 12 × 8-inch package caps have been removed locally;
+contiguous-US support remains. New quotes carry the whole-dollar v2 pricing-policy version; pre-change
+unpurchased quotes must be refreshed. Existing authorizations, purchased labels,
+recovery and refunds retain the original customer amount, including legacy USD
+12 purchases. No new migration or live payment/label purchase was performed.
+
+### Trade-confirmation notification routing — December 17, 2026 (local; not deployed)
+
+When the listing owner selects an exchange item, the original requester receives
+`trade-proposal-received`. When the requester then confirms the proposed trade,
+the other participant receives `trade-offer-accepted` with title **Trade confirmed**
+and a link to Trades. The acceptance event targets the counterparty rather than
+the accepting actor. A stable per-trade event key prevents duplicate events;
+repeated acceptance is rejected. Notification history is persisted regardless of
+optional push delivery, which still follows enabled settings, device tokens and
+recipient preferences. This change does not replay past missed notifications or
+automatically purchase labels.
+
+### Carrier-rated parcels without fixed package caps — December 17, 2026 (local; not deployed)
+
+This supersedes the former standard-allowance restrictions above. Quotes and new
+purchases require positive finite packed-weight/dimension estimates, but do not
+reject a parcel just because it exceeds 80 oz or 16 × 12 × 8 inches. Those actual
+estimates are sent unchanged to Shippo for carrier rates and retained in the
+quote snapshot. Unsupported parcels still cannot be purchased if Shippo returns
+no usable rate. Address/parcel changes require a fresh quote; purchased-label
+recovery continues using original purchase data.
+
+Web/native label review and confirmation text omit the old Package limits
+section and statements about exceeding a displayed allowance. They retain
+addresses, selected service, customer price, payment choice, arrival estimate and
+immediate-purchase disclosure. The confirmation no longer includes `allowance`;
+`parcel` remains for rating and validation, and `limitations` contains only quote
+review and contiguous-US information. Existing unpurchased quotes require refresh.
+
+Shipping quote recovery (December 17, implemented locally; not deployed): web and mobile label checkout refresh a rejected expired/changed quote once and reopen purchase review. The user must approve the fresh quote and payment method before another submission. Cancellation stops checkout; payment failures and uncertain purchase outcomes are not automatically retried.
+
+Label checkout progress (December 17, implemented locally; not deployed): after Purchase Label, web and mobile keep a blocking Jouft progress dialog visible while the request processes payment and postage. Purchase/cancel/payment controls are replaced with a spinner and progress message, and dismissal is disabled during processing. Success or failure clears the progress dialog; stale-quote recovery reopens review for approval.
+
+Label checkout success (December 17, implemented locally; not deployed): once a downloadable label is returned, the purchase progress dialog changes directly to “Your shipping label is ready,” with the shipping reminder, Download Label and Done actions. The success dialog remains until dismissed or the download is opened; this replaces the separate success banner for label checkout.
+
+### User card transaction history — December 17 (local; not deployed)
+
+`GET /v1/me/transactions?starting_after=<cursor>` returns the authenticated user's Stripe card charges, newest first, in pages of up to 50 provider records. The server resolves the Stripe customer from the user's billing profile; callers cannot supply another customer. Response: `items`, `has_more`, `next_cursor`. Items include charge ID, charge date, amount and refunded amount in minor currency units, currency, status, description, card brand/last four, HTTPS receipt URL when available, and a test-mode indicator. Authorizations, failed attempts and partial/full refunds are distinguished from successful charges. Non-card records are omitted; pagination advances over the original provider page. No Stripe customer means an empty history; configuration/provider failures return an error, not a misleading empty history.
+
+Web and mobile expose Profile → Transactions with Refresh, loading/empty/error states, Load more and View receipt. This is read-only and retrieves historical charges directly from Stripe, including those predating the local ledger. It covers the account's linked Stripe customer in the configured Stripe environment, not charges made under unrelated customers or another Stripe account. No payment data is changed or charges created by opening this view.
+
+### Payment receipt emails — December 17 (implemented locally; not deployed)
+
+The signed Stripe webhook handles `charge.succeeded` and `charge.captured`. Configure the Stripe webhook endpoint to deliver **both event types** before deploying this feature. Captured, paid, positive-amount charges whose Stripe customer maps to a Jouft billing profile queue an immediate transactional receipt email to that user's account email. This covers initial subscription payments, renewals, shipping purchases and other captured Stripe charges. Failed payments, uncaptured authorizations and free trials do not generate a successful-payment receipt.
+
+Emails contain an embedded receipt: payment description, paid amount/currency, payment date in UTC, Stripe charge ID, Paid status, card brand/last four when supplied, and Stripe's HTTPS receipt link when available. No full card details are retained or emailed. Test charges are marked as tests; staging honors its existing sandbox recipient and subject rules. Transactional receipts are independent of marketing/email-update preferences.
+
+A durable `payment_email` delivery uses the Stripe charge ID as its deduplication key, so replayed webhooks and succeeded/captured events cannot queue two receipts for one charge. The receipt is queued before acknowledging the webhook. Existing notification workers drain pending receipts independently of shipping email batches; definite email-provider rejections retry within the existing bounded policy, while ambiguous sends require operator review. Receipt delivery failures do not reverse a successful payment. Existing historical charges are not bulk emailed. Deployment must verify webhook subscriptions and an actual sandbox capture/receipt delivery; local tests use mocked transports only.
+
+Deployment verification — December 17: the server/web shipping, transaction-history and receipt-email changes above are now deployed to staging and production. Native source remains unreleased. Production receipt webhook is registered and its signing secret stored in AWS; a signed unpaid zero-amount event passed without sending email. Staging Stripe payment/receipt activation remains pending dedicated test credentials. See `docs/releases/SHIPPING_PAYMENTS_2026-12-17.md` for revisions, checks and limitations.
+
+### Item-value confidentiality — December 18 (implementation complete; release pending)
+
+All `/v1/` JSON responses use a fail-closed response boundary. Item values/pricing are visible only when the authentication dependency resolves a verified Clerk principal with an admin role. User-editable unsafe metadata is not accepted for admin authorization. API-key and admin-impersonation responses do not receive valuation fields. Public listing/analysis data uses safe field projections; pricing evidence, raw provider responses, serialized nested JSON and currency-bearing item descriptions are excluded or sanitized. Responses are private/no-store. The database still stores valuations and server matching uses them normally.
+
+Owner listing saves do not require the client to know/echo an item value: create resolves server-saved analysis through `analysis_value_owners`; edit preserves existing private values/evidence. Unowned or unlinked analysis IDs cannot supply private prices. Zero/unusable valuations cannot be published. Responses expose an `item_review_required` flag rather than the value. Existing trusted service/internal analysis writes remain supported.
+
+Web/native use eligible items returned by server candidate/match APIs, not client-side subtraction of private prices. Listing publication emails, public share pages, assistant state/tool outputs, match-feed titles and shipping/push item descriptions omit values. Payment, subscription, shipping charge, refund and receipt amounts remain available to the payer. Previously delivered emails/push notifications cannot be recalled. Older installed apps must refresh data and install the privacy release to remove obsolete price placeholders from their UI.
+
+Item-value confidentiality release verified December 18: staging API/worker 43/30 and production API/worker 226/87 are stable. Live non-admin listing/share probes passed in both environments. Production Android 17/iOS 8 and staging Android 9/iOS 74 privacy builds finished; iOS uploads completed and require Apple processing. Details and remaining historical-message limitations are in `docs/releases/ITEM_VALUE_PRIVACY_2026-12-18.md`.
+
+### Saved payment-method availability (deployed December 18, 2026)
+
+Payment-method responses include `is_valid` (default `true`) and `invalid_reason`
+(nullable). A definite missing PaymentMethod response during shipping authorization,
+or a rejected authorization followed by a provider lookup confirming detachment,
+marks the owner’s saved method unavailable and clears its default status. The method
+remains listed for removal with an “Unavailable — Add another card” message. Shipping
+checkout excludes it, and server-side shipping/subscription payments and default-card
+selection reject it. Adding a new card creates an available method; an explicit
+successful Stripe sync/reattachment can restore a provider-confirmed method.
+
+Ordinary card declines, missing customer records, timeouts, and ambiguous provider
+failures do not invalidate cards. Existing duplicate-purchase protections remain.
+Authorization also detects unavailable cards. Background synchronization is described
+below and is enabled in production; staging has the code but no Stripe credentials
+attached. Availability changes follow provider verification, not bulk assumptions.
+
+### Background saved-card maintenance (production enabled December 18, 2026)
+
+- Signed Stripe webhooks handle `payment_method.updated`,
+  `payment_method.automatically_updated`, `payment_method.detached`, and
+  `payment_method.attached`. They retrieve the current PaymentMethod rather than
+  applying potentially stale event details. Ownership must still match the stored
+  Stripe customer. Temporary failures leave card state unchanged and fail the
+  webhook so Stripe can retry; processing is recorded only after success.
+- The analysis worker checks for maintenance work hourly in a separate thread.
+  A durable per-owner/provider-method timestamp limits successful checks to once
+  per 24 hours across worker restarts and replicas. Failed checks retry on a later
+  hourly sweep. `PAYMENT_METHOD_MAINTENANCE_ENABLED=false` disables this sweep.
+- Before marking a card expired, Stripe details are refreshed. A verified newer
+  expiration date restores availability but does not silently restore default
+  status. Missing/detached methods are unavailable, including duplicate local
+  aliases owned by that customer. Expiration means the end of the printed month.
+- Shipping and subscription activation refresh locally expired card details before
+  rejecting them. An unavailable provider returns a verification error, not a
+  permanent invalid-card classification. This does not authorize a payment.
+- An account-service email is queued once per owner/card/expiration month within
+  30 days before expiration. It contains only the last four digits and expiration
+  month/year. The existing durable email ledger prevents duplicate sends; ambiguous
+  sends require operator review. Removed, unavailable, or updated cards invalidate
+  pending reminders. Email delivery uses the existing configured SES/SMTP settings.
+
+Deployment requires migration `0024_payment_method_availability` and an updated
+worker. **After deploying the handler**, configure each existing Stripe endpoint
+with the four card event types above, preserving existing payment/receipt events.
+Using that environment's server-side settings, inspect with:
+
+```sh
+python -m app.payment_method_maintenance --configure-webhook https://jouft.com/v1/stripe/webhook
+```
+
+Append `--apply` to save subscriptions after successful deployment; use the exact
+staging webhook URL with staging settings. The command requires exactly one enabled
+matching endpoint, never creates another endpoint, and preserves its existing event
+subscriptions. Wildcard endpoints require explicit manual configuration. Run
+`python -m app.payment_method_maintenance` for a one-time maintenance sweep. Production card event subscriptions are now configured and daily checks have run.
+Staging retains its existing unconfigured Stripe runtime. Mocked/read-only release
+verification initiated no payments or shipping-label purchases. Production
+maintenance may update card availability and send configured expiry reminders.
+
+### Failed transaction explanations (deployed December 18, 2026)
+
+`GET /v1/me/transactions` returns `failure_reason` and `failure_action` for failed
+card charges; both are null for other statuses. Customer-facing text is mapped
+from the charge's Stripe `outcome.reason` / `failure_code` using reviewed messages.
+Examples include insufficient funds, expired card, incorrect security code or
+billing details, and additional authentication required. Missing/unknown codes get
+a neutral explanation and next step. Fraud, lost/stolen-card, and blocked-payment
+signals use a generic decline message; raw provider messages, risk scores, rules,
+and bank identifiers are never returned. Existing customer scoping still applies.
+The original payment amount remains visible as a financial transaction; no item
+valuation is introduced. Existing failed charges gain explanations when refreshed,
+without a data backfill. Web and mobile show “Why it failed” and suggested action.
+
+References: [Stripe charge fields](https://docs.stripe.com/api/charges/object) and
+[customer-facing decline guidance](https://docs.stripe.com/declines/codes).
+
+Verified rollout and native artifacts: [payment-method release record](releases/PAYMENT_METHODS_2026-12-18.md). Server/web are live in both environments; native UI changes require installing the updated build.
+
+### Admin style recommendations — December 21, 2026 (local; not deployed)
+
+- `GET /v1/admin/style-recommendations/profile?user_subject=…`: deduplicated listing and confirmed-trade
+  signals by category; requires a verified Clerk admin. Each category includes
+  source counts and provisional weights (listed 1, confirmed choice 2, incoming
+  recorded delivery 3). Selected recipient exchange items are used; unselected
+  candidates, self-trades, cancelled/returned and unconfirmed trades are excluded.
+- `POST /v1/admin/style-recommendations/discover`: body
+  `{"user_subject":"…","category":"all"}`. Category can also be `clothes`, `shoes`,
+  `handbag`, or `accessories`. Returns up to eight grounded product candidates,
+  match explanations, source-reported freshness, checked time, and cache status.
+- Uses existing OpenAI credentials and `STYLE_RECOMMENDATIONS_MODEL` (default
+  `gpt-6.1-sol`). Provider requests exclude
+  account identity, raw closet text, images, analysis and item valuations.
+- Returns 403 for non-admins, 404 for unknown profiles, 422 for unsupported/categories without listing or confirmed-trade
+  signals, 429 for process-local search throttling, 503 when discovery
+  is unconfigured, and 502 for provider failures. No listing data is modified.
+- See [MVP behavior and limits](STYLE_RECOMMENDATIONS_MVP.md).

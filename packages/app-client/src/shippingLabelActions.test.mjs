@@ -13,15 +13,18 @@ function action(name, mocks) {
 }
 function context() {
   const alerts = [], notices = [], purchases = []
+  const dialog = {current:{quote:{rate_id:'rate'}}}
   const shipments = [{ label_url: 'https://example.com/label' }]
-  return { alerts, notices, purchases, mocks: {
+  return { alerts, notices, purchases, dialog, mocks: {
     shippingPurchasePendingRef: { current: false },
     clerkEnabled: false, apiBaseUrl: 'http://localhost', apiKey: '',
     fetchShippingLabelsRemote: async () => ({ shipments }),
     createShippingLabelsRemote: async payload => { purchases.push(payload); return { shipments } },
     loadShippingQuoteForOffer: async () => ({ rate_id: 'rate' }),
     shippingConfirmationText: () => 'Confirm purchase', shippingLabelNotice,
-    confirmShippingPurchase: async () => true,
+    fetchPaymentMethodsRemote: async()=>[{payment_method_id:'selected-card'}],
+    confirmShippingPurchase: async () => ({paymentMethodId:'selected-card'}),
+    setShippingPurchaseDialog: value => {dialog.current=typeof value==='function'?value(dialog.current):value},
     setShippingPurchaseBusyOffer: () => {},
     setAppAlert: value => alerts.push(value),
     showActivityBanner: value => alerts.push(value),
@@ -36,15 +39,14 @@ test('loading historical labels updates state without creation alerts or purchas
   assert.deepEqual(ctx.notices, [])
   assert.deepEqual(ctx.purchases, [])
 })
-test('confirmed creation shows one banner; cancelling does not notify or purchase', async () => {
+test('confirmed creation retains success dialog; cancelling does not notify or purchase', async () => {
   const ctx = context()
   await action('createShippingLabelsForOffer', ctx.mocks)
   assert.equal(ctx.purchases.length, 1)
-  assert.equal(ctx.alerts.length, 1)
-  assert.equal(ctx.alerts[0].title, 'Your shipping label is ready')
-  assert.equal(ctx.alerts[0].action, 'inbox')
-  assert.equal(ctx.alerts[0].primaryLabel, undefined)
-  assert.match(ctx.alerts[0].message, /within 5 business days/)
+  assert.equal(ctx.purchases[0].paymentMethodId,'selected-card')
+  assert.deepEqual(ctx.alerts, [])
+  assert.ok(ctx.dialog.current.success.shipment.label_url)
+  assert.match(ctx.dialog.current.success.message, /within 5 business days/)
   const cancelled = context()
   cancelled.mocks.confirmShippingPurchase = async () => false
   await action('createShippingLabelsForOffer', cancelled.mocks)
@@ -77,3 +79,11 @@ test('failed quote shows a visible dialog and releases the busy state without bu
   assert.deepEqual(busy, ['offer', null])
   assert.equal(ctx.mocks.shippingPurchasePendingRef.current, false)
 })
+
+test('manage payment methods leaves purchase review without charging or buying',async()=>{
+ const ctx=context(),sections=[],tabs=[],paymentViews=[];
+ ctx.mocks.confirmShippingPurchase=async()=>({action:'manage_payment'});
+ ctx.mocks.setProfileSection=value=>sections.push(value);ctx.mocks.navigateToTab=value=>tabs.push(value);ctx.mocks.setPaymentsView=value=>paymentViews.push(value);
+ await action('createShippingLabelsForOffer',ctx.mocks);
+ assert.deepEqual(ctx.purchases,[]);assert.deepEqual(sections,['transactions']);assert.deepEqual(tabs,['profile']);assert.deepEqual(paymentViews,['methods']);
+});

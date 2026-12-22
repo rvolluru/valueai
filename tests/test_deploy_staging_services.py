@@ -102,3 +102,18 @@ def test_analysis_parity_includes_limits_and_preserves_staging_data():
 def test_analysis_sync_does_not_copy_credentials_or_production_data_sources(key):
     with pytest.raises(RuntimeError):
         module.prepare(definition(), 'new', {key:'production-value'})
+
+
+def test_staging_rollout_preserves_isolated_financial_secret_references():
+    original=definition()
+    refs=[{'name':name,'valueFrom':f'arn:aws:secretsmanager:us-east-1:537595754494:secret:valueai/staging/runtime-example:{name}::'}
+          for name in ('SHIPPO_API_KEY','STRIPE_SECRET_KEY','STRIPE_PUBLISHABLE_KEY','STRIPE_WEBHOOK_SECRET')]
+    original['containerDefinitions'][0]['secrets']=refs
+    result=module.prepare(original,'new')
+    assert result['containerDefinitions'][0]['secrets']==refs
+
+
+def test_staging_rollout_refuses_production_financial_secret_reference():
+    original=definition()
+    original['containerDefinitions'][0]['secrets']=[{'name':'STRIPE_SECRET_KEY','valueFrom':'arn:aws:secretsmanager:us-east-1:537595754494:secret:valueai/prod/runtime-example:STRIPE_SECRET_KEY::'}]
+    with pytest.raises(RuntimeError):module.prepare(original,'new')

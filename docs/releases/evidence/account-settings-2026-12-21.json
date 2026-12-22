@@ -1,0 +1,91 @@
+{
+  "staging": {
+    "environment": "staging",
+    "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261221074656",
+    "previous": {
+      "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:45",
+      "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:32"
+    },
+    "deployed": {
+      "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:46",
+      "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:33"
+    },
+    "image_digests": [
+      "sha256:2c276a90fef0ae868bdded8dcfbbc78318cb06e18947366dfd0349c48324f5b4"
+    ],
+    "health": 200,
+    "authenticated_routes_require_login": true,
+    "background_tracking_owner": "analysis-worker",
+    "auto_track": true,
+    "runtime_credentials_preserved": true,
+    "services": [
+      {
+        "name": "valueai-staging-api",
+        "running": 1,
+        "desired": 1
+      },
+      {
+        "name": "valueai-staging-analysis-worker",
+        "running": 1,
+        "desired": 1
+      }
+    ]
+  },
+  "prod": {
+    "environment": "prod",
+    "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:release-20261221074656",
+    "previous": {
+      "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:228",
+      "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:89"
+    },
+    "deployed": {
+      "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:229",
+      "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:90"
+    },
+    "image_digests": [
+      "sha256:31088aa7e98a380697479b01b3cf10675565e2423ba24032fcaabb7438395ef3",
+      "sha256:31088aa7e98a380697479b01b3cf10675565e2423ba24032fcaabb7438395ef3"
+    ],
+    "health": 200,
+    "authenticated_routes_require_login": true,
+    "background_tracking_owner": "analysis-worker",
+    "auto_track": true,
+    "runtime_credentials_preserved": true,
+    "services": [
+      {
+        "name": "valueai-mvp-api",
+        "running": 2,
+        "desired": 2
+      },
+      {
+        "name": "valueai-mvp-analysis-worker",
+        "running": 2,
+        "desired": 2
+      }
+    ]
+  },
+  "web_verification": {
+    "staging": {
+      "url": "https://staging.jouft.com",
+      "status": 200,
+      "scripts": [
+        "/assets/index-Dlb4ji2e.js"
+      ],
+      "email_setting_label_verified": true,
+      "old_auto_save_copy_removed": true,
+      "account_save_verified": true,
+      "payments_tabs_verified": true
+    },
+    "prod": {
+      "url": "https://jouft.com",
+      "status": 200,
+      "scripts": [
+        "/assets/index-Jhvbw1tM.js"
+      ],
+      "email_setting_label_verified": true,
+      "old_auto_save_copy_removed": true,
+      "account_save_verified": true,
+      "payments_tabs_verified": true
+    }
+  }
+}

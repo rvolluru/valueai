@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-21",
+  "scope": "local source changes; staging Stripe credentials-only rollout; production unchanged",
+  "host": {
+    "passed": 1315,
+    "failed": 0
+  },
+  "shared_and_web_helpers": {
+    "passed": 178,
+    "failed": 0
+  },
+  "postgres": {
+    "passed": 8,
+    "failed": 0,
+    "server": "disposable PostgreSQL 16"
+  },
+  "native_components": {
+    "passed": 4,
+    "failed": 0
+  },
+  "production_read_only_smoke": {
+    "passed": 6,
+    "failed": 0
+  },
+  "shippo_quote_acceptance": {
+    "passed": 1,
+    "mode": "test",
+    "label_purchases": 0
+  },
+  "staging_read_only_smoke": {
+    "passed": 5,
+    "failed": 1,
+    "failure": "waitlist blank screen: Cannot read properties of undefined (reading 'map')"
+  },
+  "unverified": [
+    "physical Android/iOS current-build acceptance",
+    "real provider email/push delivery",
+    "reviewed AI visual quality corpus",
+    "remote CI activation and branch protection",
+    "Customer 3DS/PaymentSheet/trade/receipt journeys; provider transport now verified"
+  ],
+  "built_browser": {
+    "passed": 38,
+    "failed": 0,
+    "projects": [
+      "chromium",
+      "mobile-webkit"
+    ]
+  },
+  "local_application_fixes": [
+    "retain partial-save failure across background hydration",
+    "preserve unsaved profile drafts during automatic refresh"
+  ],
+  "stripe_sandbox_acceptance": {
+    "passed": 3,
+    "failed": 0,
+    "mode": "test",
+    "real_funds_moved": false
+  },
+  "stripe_webhook_acceptance": {
+    "passed": 1,
+    "failed": 0,
+    "actual_stripe_delivery": true,
+    "pending_webhooks": 0,
+    "sandbox_payment_refunded": true
+  }
+}

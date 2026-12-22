@@ -10,3 +10,17 @@ test('declined activation preserves chosen plan, card and billing cycle without 
 test('an inactive payment response does not falsely apply the subscription',async()=>{const c=context({status:'incomplete'});await assert.rejects(c.run(),/Payment was not processed/);assert.deepEqual(c.updates,[]);});
 test('missing card displays payment guidance without making an activation request',async()=>{const c=context({});c.mocks.paymentMethods=[];await c.run();assert.equal(c.calls.length,0);assert.match(c.errors.at(-1),/Add a payment method/);assert.deepEqual(c.updates,[]);});
 test('cancelled confirmation does not activate or modify selected settings',async()=>{const c=context({});c.mocks.requestSubscriptionConfirmation=async()=>false;await c.run();assert.deepEqual(c.calls,[]);assert.deepEqual(c.updates,[]);});
+
+function leaveProfile({dirty=false,confirm=true}={}) {
+ const start=source.indexOf('  function confirmLeaveProfile()');const end=source.indexOf('  useEffect',start);const code=source.slice(start,end);
+ const restored=[],saved=[];const ref={current:'previous-card'};
+ const mocks={setEmailPreference:()=>{},profileSaving:false,securityBusy:false,setProfileSaveMsg:()=>{},profileHasChanges:()=>dirty,profileSection:dirty?'subscription':'transactions',securityCurrentPassword:'',securityNewPassword:'',securityConfirmPassword:'',window:{confirm:()=>confirm},lastLoadedProfileQuizRef:{current:{subscription_plan:'free'}},applySavedProfileQuiz:value=>saved.push(value),profilePaymentBeforeEditRef:ref,setSelectedSubscriptionPaymentMethodId:value=>restored.push(value),setSecurityCurrentPassword:()=>{},setSecurityNewPassword:()=>{},setSecurityConfirmPassword:()=>{}};
+ const result=new Function(...Object.keys(mocks),`${code};return confirmLeaveProfile();`)(...Object.values(mocks));return {result,restored,saved,ref};
+}
+test('returning from Payments retains pending subscription card choice',()=>{
+ const c=leaveProfile();assert.equal(c.result,true);assert.deepEqual(c.restored,[]);assert.equal(c.ref.current,'previous-card');
+});
+test('explicitly discarding subscription changes restores the old card',()=>{
+ const c=leaveProfile({dirty:true});assert.equal(c.result,true);assert.deepEqual(c.restored,['previous-card']);assert.equal(c.ref.current,null);
+ const keep=leaveProfile({dirty:true,confirm:false});assert.equal(keep.result,false);assert.deepEqual(keep.restored,[]);
+});

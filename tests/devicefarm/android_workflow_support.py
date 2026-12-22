@@ -275,8 +275,22 @@ class Controls:
         # Native dialogs are isolated from identically labelled background controls.
         buttons = self.driver.find_elements(AppiumBy.ID, 'android:id/button1') + self.driver.find_elements(AppiumBy.ID, 'android:id/button2') + self.driver.find_elements(AppiumBy.ID, 'android:id/button3')
         matches = [b for b in buttons if b.text.casefold() == action.casefold()]
-        assert len(matches) == 1, 'Expected native confirmation action'
-        matches[0].click()
+        if matches:
+            assert len(matches) == 1, 'Ambiguous native confirmation action'
+            matches[0].click()
+        else:
+            # Title and button may share text (e.g. Confirm selection).
+            # Resolve exactly one clickable ancestor, never a background action.
+            targets={}
+            for label in self.app.elements(action):
+                node=label
+                for _ in range(8):
+                    if node.get_attribute('clickable')=='true':
+                        targets[node.id]=node;break
+                    try:node=node.find_element(AppiumBy.XPATH,'..')
+                    except Exception:break
+            assert len(targets)==1, 'Expected one actionable Jouft dialog button'
+            next(iter(targets.values())).click()
 
     def relaunch(self):
         self.driver.terminate_app(self.app.package); self.driver.activate_app(self.app.package)
@@ -285,7 +299,7 @@ class Controls:
         self.app.tab('Profile', 'SETTINGS'); self.app.tap(section, scroll=True)
 
     def offer(self, target_title, lane='Active'):
-        self.app.tab('Inbox', 'Trade Inbox'); self.app.tap(lane)
+        self.app.tab('Trades', 'OFFERS'); self.app.tap(lane)
         self.app.tap('Refresh')
         self.click_parent(target_title)
         self.app.wait('Requested Item')

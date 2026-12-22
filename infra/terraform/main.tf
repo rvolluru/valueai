@@ -447,7 +447,6 @@ resource "aws_ecs_task_definition" "api" {
         { name = "PHOTOROOM_BACKGROUND_COLOR", value = var.photoroom_background_color },
         { name = "PHOTOROOM_OUTPUT_FORMAT", value = var.photoroom_output_format },
         { name = "PHOTOROOM_OUTPUT_SIZE", value = var.photoroom_output_size },
-        { name = "STRIPE_PUBLISHABLE_KEY", value = var.stripe_publishable_key },
         { name = "SHIPPO_API_BASE_URL", value = var.shippo_api_base_url },
         { name = "SHIPPO_PARCEL_WEIGHT_OZ", value = tostring(var.shippo_parcel_weight_oz) },
         { name = "SHIPPO_FLAT_RATE_ENABLED", value = tostring(var.shippo_flat_rate_enabled) },
@@ -502,6 +501,8 @@ resource "aws_ecs_task_definition" "api" {
         { name = "BRAND_ACCEPT_SCORE", value = tostring(var.brand_accept_score) },
         { name = "BRAND_ACCEPT_SCORE_LOW", value = tostring(var.brand_accept_score_low) },
         { name = "BRAND_GAP_MIN", value = tostring(var.brand_gap_min) }
+        ], var.app_env == "staging" && var.runtime_secret_arn != "" ? [] : [
+        { name = "STRIPE_PUBLISHABLE_KEY", value = var.stripe_publishable_key }
         ], var.runtime_secret_arn == "" ? [for entry in [
           { name = "API_KEY", value = var.api_key },
           { name = "DATABASE_URL", value = "postgresql://${var.db_username}:${var.db_password}@${aws_db_instance.postgres.address}:5432/${var.db_name}" },
@@ -537,7 +538,9 @@ resource "aws_ecs_task_definition" "api" {
         ] : { name = name, valueFrom = "${var.runtime_secret_arn}:${name}::" } if var.ai_provider_secret_arn == "" || !contains(local.ai_provider_secret_keys, name)
         ], var.ai_provider_secret_arn == "" ? [] : [
         for name in local.ai_provider_secret_keys : { name = name, valueFrom = "${var.ai_provider_secret_arn}:${name}::" }
-      ])
+        ], var.app_env == "staging" && var.runtime_secret_arn != "" ? [
+        { name = "STRIPE_PUBLISHABLE_KEY", valueFrom = "${var.runtime_secret_arn}:STRIPE_PUBLISHABLE_KEY::" }
+      ] : [])
       logConfiguration = {
         logDriver = "awslogs"
         options = {

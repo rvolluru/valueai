@@ -97,7 +97,7 @@ export default function ListingAgentChat({ client, getAuth, images, onPickPhotos
         {button(`${showDescription ? 'Hide' : 'View'} item description`, () => setShowDescription(!showDescription))}
         {showDescription ? <Text style={styles.listingAssistantMessageText}>{session.listing.description}</Text> : null}
         {session.stage === 'review_ready' ? <View>
-          <Text style={styles.helperText}>{session.listing.estimated_value > 0 ? `Estimated value: $${session.listing.estimated_value}` : 'Value needs review.'}</Text>
+
           {!proposal ? <Text style={styles.helperText}>Tell me what you would like to change below.</Text> : null}
           {button('Keep as draft', () => controller.send('Keep as draft'))}
           {review?.mannequin_choice_required ? <View accessibilityLabel="Choose your listing photos" style={{ padding: 16, borderWidth: 1, borderColor: '#d7cec5', backgroundColor: '#fffdf9', gap: 12, marginVertical: 16 }}>
@@ -133,7 +133,7 @@ export default function ListingAgentChat({ client, getAuth, images, onPickPhotos
           {matchPhotoUrls(item, apiBaseUrl).length ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`View full-size photos of ${item.title}`} disabled={view.busy} onPress={() => controller.viewPhotos(item.listing_id)}>
             <Image source={{ uri: matchPhotoUrls(item, apiBaseUrl)[0] }} accessibilityLabel={item.title} style={{ width: 100, height: 100, resizeMode: 'contain' }} />
           </TouchableOpacity> : null}
-          <Text style={styles.listingAssistantTitle}>{item.title}</Text><Text style={styles.helperText}>{item.brand} · {item.size} · {item.condition} · ${item.estimated_value}</Text>
+          <Text style={styles.listingAssistantTitle}>{item.title}</Text><Text style={styles.helperText}>{item.brand} · {item.size} · {item.condition}</Text>
           {onOpenMatch ? button('View in Marketplace', () => onOpenMatch(item)) : null}
           {button('Request trade', () => controller.prepareTrade(item.listing_id))}
         </View>)}
@@ -142,8 +142,8 @@ export default function ListingAgentChat({ client, getAuth, images, onPickPhotos
       </View> : null}
       {session.trade_proposal ? <View accessibilityLabel="Confirm trade request" style={styles.listingChatAssistantBubble}>
         <Text style={styles.listingAssistantTitle}>Send this trade request?</Text>
-        <Text style={styles.helperText}>You offer: {session.trade_proposal.offered.title} · {session.trade_proposal.offered.size} · {session.trade_proposal.offered.condition} · ${session.trade_proposal.offered.estimated_value}</Text>
-        <Text style={styles.helperText}>You request: {session.trade_proposal.target.title} · {session.trade_proposal.target.size} · {session.trade_proposal.target.condition} · ${session.trade_proposal.target.estimated_value}</Text>
+        <Text style={styles.helperText}>You offer: {session.trade_proposal.offered.title} · {session.trade_proposal.offered.size} · {session.trade_proposal.offered.condition}</Text>
+        <Text style={styles.helperText}>You request: {session.trade_proposal.target.title} · {session.trade_proposal.target.size} · {session.trade_proposal.target.condition}</Text>
         <Text style={styles.helperText}>This offers your item to {session.trade_proposal.recipient} and notifies them. It does not complete the trade or charge a payment.</Text>
         {button('Confirm and send trade request', () => controller.confirmTrade())}
         {button('Cancel trade request', () => controller.send('Cancel trade request'))}

@@ -1,7 +1,8 @@
 export const PROFILE_SECTION_INFO = {
+ transactions: ['Payments','Manage saved cards and review your transactions and receipts.'],
  account: ['Account','Your public handle and contact details.'], general: ['Account','Your public handle and contact details.'],
  security: ['Security','Manage your sign-in identity and password.'], style: ['Style','Choose the categories and sizes you want to see in Marketplace.'],
- shipping: ['Shipping','Manage where you send and receive trades.'], subscription: ['Subscription','Review your plan, billing and payment methods.'],
+ shipping: ['Shipping','Manage where you send and receive trades.'], subscription: ['Subscription','Manage your plan and billing cycle.'],
 };
 const account=['first_name','last_name','username','email','shipping_phone','birthday'];
 const style=['gender','tops_size','dresses_size','bottoms_size','shoes_size','category_preferences','style_descriptors','jouft_goals'];
@@ -24,7 +25,14 @@ export function sectionSnapshot(profile,addresses,section) {
  }));
 }
 export const PROFILE_APPAREL_SIZES=['XXS','XS','S','M','L','XL','XXL','XXXL','00','0','2','4','6','8','10','12','14','16','18','20','22','24'];
-export const PROFILE_SHOE_SIZES=Array.from({length:19},(_,i)=>`US ${5+i*.5}`);
+export const PROFILE_SHOE_SIZES=[...Array.from({length:19},(_,i)=>`US ${5+i*.5}`),...['EU','IT'].flatMap(system=>Array.from({length:31},(_,i)=>`${system} ${34+i*.5}`))];
 
 // Identity edits must not implicitly edit shopping preferences.
 export function withProfileGender(profile, gender) { return {...profile, gender}; }
+
+// Saving a card is immediate and independent from applying a subscription change.
+export function subscriptionPlanAction({savedPlan='free',selectedPlan='free',savedCycle='monthly',selectedCycle='monthly',status='',paymentChanged=false}) {
+ const changed=selectedPlan!==savedPlan || (selectedPlan!=='free' && (selectedCycle!==savedCycle || paymentChanged));
+ const current=!changed && (selectedPlan==='free' || ['active','trialing'].includes(String(status).toLowerCase()));
+ return {changed,current,label:current?'Current plan':selectedPlan==='free'?'Switch to Free':savedPlan!=='free'?'Update subscription':'Activate subscription'};
+}

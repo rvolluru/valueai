@@ -1,5 +1,6 @@
 """Safe per-case evidence and explicit machine-readable blocked results."""
 import json
+from datetime import datetime, timezone
 import os
 import re
 import sys
@@ -63,6 +64,15 @@ def pytest_sessionfinish(session, exitstatus):
     reported = {x['case'] for x in RESULTS}
     RESULTS.extend({'case': item.nodeid, 'status': 'Not Run'} for item in session.items if item.nodeid not in reported)
     counts = {status: sum(x['status'] == status for x in RESULTS) for status in ['Pass', 'Fail', 'Blocked', 'Not Run']}
-    (folder / 'android-case-results.json').write_text(json.dumps({'counts': counts, 'cases': RESULTS, 'device': os.environ.get('DEVICEFARM_DEVICE_NAME'), 'build': os.environ.get('JOUFT_TEST_BUILD_ID'), 'collection_only': bool(session.config.option.collectonly)}, indent=2))
+    result={'counts':counts,'cases':RESULTS,'device':os.environ.get('DEVICEFARM_DEVICE_NAME'),
+            'platform':os.environ.get('JOUFT_TEST_PLATFORM'),'build':os.environ.get('JOUFT_TEST_BUILD_ID'),
+            'environment':os.environ.get('JOUFT_TEST_TARGET'),
+            'recorded_at':datetime.now(timezone.utc).isoformat(),
+            'collection_only':bool(session.config.option.collectonly)}
+    (folder/'native-case-results.json').write_text(json.dumps(result,indent=2))
+    # Preserve compatibility with existing Android artifact consumers.
+    if str(os.environ.get('JOUFT_TEST_PLATFORM','Android')).lower()=='android':
+        (folder/'android-case-results.json').write_text(json.dumps(result,indent=2))
+
     if os.environ.get('JOUFT_TEST_REQUIRE_COMPLETE') == '1' and (counts['Blocked'] or counts['Not Run']) and session.exitstatus == 0 and not session.config.option.collectonly:
         session.exitstatus = 2

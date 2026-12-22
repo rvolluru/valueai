@@ -86,3 +86,69 @@ def test_unknown_tag_system_does_not_silently_match_us_numeric_size():
     listing={**base(),'size':'8','size_details':{'tag_size':'8','system':'UNSPECIFIED','chart_id':None}}
     assert not _listing_matches_viewer_size_preferences(listing,{'clothes':{'8'}})
     assert _listing_matches_viewer_size_preferences({**base(),'size':'8'}, {'clothes':{'8'}})
+
+
+@pytest.mark.parametrize('system', ['EU', 'IT'])
+def test_general_shoe_conversion_preserves_tag_and_matches_us_preferences(system):
+    from app.main import _listing_matches_viewer_size_preferences
+    size, record = resolve_size_details(brand='Other', category='shoes', subcategory='flats',
+        title='Women’s flats', details={'tag_size':'38.5','system':system,'chart_id':'general-women-shoes'})
+    assert size == 'US 8.5'
+    assert record['tag_size'] == '38.5' and record['system'] == system
+    assert record['conversion_kind'] == 'general'
+    listing = dict(brand='Other',category='shoes',subcategory='flats',title='Women’s flats',size=size,size_details=record)
+    assert _listing_matches_viewer_size_preferences(listing, {'shoes':{'us8.5'}})
+    assert not _listing_matches_viewer_size_preferences(listing, {'shoes':{'us9'}})
+    assert _listing_matches_viewer_size_preferences(listing, {'shoes':{'eu38.5'}})
+    assert _listing_matches_viewer_size_preferences(listing, {'shoes':{'it38.5'}})
+
+
+def test_legacy_shoes_convert_using_item_range_not_profile_gender_or_raw_number():
+    from app.main import _listing_matches_viewer_preferences
+    women=dict(brand='Other',category='shoes',title='Women’s loafers',size='EU 38')
+    assert _listing_matches_viewer_preferences(women, {'gender':'male','shoes_size':'US 8'})
+    assert not _listing_matches_viewer_preferences(women, {'gender':'female','shoes_size':'US 5'})
+    men={**women,'title':'Men’s loafers','size':'IT 41.5'}
+    assert _listing_matches_viewer_preferences(men, {'gender':'female','shoes_size':'US 8.5'})
+    assert not _listing_matches_viewer_preferences(men, {'shoes_size':'US 11.5'})
+    unknown={**women,'title':'Loafers'}
+    assert not _listing_matches_viewer_preferences(unknown, {'shoes_size':'US 8'})
+    assert _listing_matches_viewer_preferences(unknown, {'shoes_size':'EU 38'})
+    assert not _listing_matches_viewer_preferences({**women,'size':'38'}, {'shoes_size':'US 8'})
+
+
+def test_brand_shoe_chart_precedes_general_and_untrusted_equivalents_are_ignored():
+    from app.main import _listing_matches_viewer_size_preferences as matches
+    listing=dict(brand='Theory',category='shoes',subcategory='flats',title='Women’s shoes',size='EU 37')
+    assert matches(listing, {'shoes':{'us6.5'}})
+    assert not matches(listing, {'shoes':{'us7'}})
+    size,record=resolve_size_details(brand='Theory',category='shoes',subcategory='flats',title='Women’s shoes',
+        details={'tag_size':'37','system':'IT','chart_id':'theory-women-shoes','equivalents':{'US':['99']}})
+    assert size == 'US 6.5' and record['equivalents']['US']==['6.5']
+    assert not matches({**listing,'size':size,'size_details':record}, {'shoes':{'us99'}})
+    with pytest.raises(ValueError):
+        resolve_size_details(brand='Theory',category='shoes',subcategory='flats',title='Women’s shoes',
+            details={'tag_size':'37','system':'EU','chart_id':'general-women-shoes'})
+
+
+def test_shoe_size_details_create_and_database_roundtrip():
+    payload={key:value for key,value in base().items() if key not in {'listing_id','owner_subject','owner_name'}}
+    checked=ListingCreateRequest(**{**payload,'brand':'Other','category':'shoes','subcategory':'flats','title':'Flats'},
+        size_details={'tag_size':'38','system':'IT','chart_id':'general-women-shoes'})
+    assert checked.size == 'US 8'
+    db=Database('sqlite:///:memory:');db.initialize()
+    try:
+        record={**base(),**{key:value for key,value in checked.model_dump().items() if key in base() or key=='size_details'}}
+        db.insert_listing(**record)
+        loaded=db.get_listing_by_id('listing')
+        assert loaded['size_details']['conversion_kind']=='general'
+        assert loaded['size_details']['tag_size']=='38'
+    finally: db.close()
+
+
+def test_existing_uk_brand_shoe_conversion_still_matches_us():
+    from app.main import _listing_matches_viewer_size_preferences as matches
+    size,record=resolve_size_details(brand='Jimmy Choo',category='shoes',subcategory='heels',title='Women’s heels',
+        details={'tag_size':'4','system':'UK','chart_id':'jimmy-choo-women-shoes'})
+    assert size == 'US 7'
+    assert matches(dict(brand='Jimmy Choo',category='shoes',subcategory='heels',title='Women’s heels',size=size,size_details=record),{'shoes':{'us7'}})

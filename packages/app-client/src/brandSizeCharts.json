@@ -1906,6 +1906,246 @@
           "ALPHA": "XL"
         }
       ]
+    },
+    {
+      "id": "general-women-shoes",
+      "brand": "*",
+      "category": "shoes",
+      "subcategories": [
+        "sneakers",
+        "boots",
+        "ankle_boots",
+        "heels",
+        "pumps",
+        "flats",
+        "loafers",
+        "sandals",
+        "mules",
+        "slippers",
+        "other_shoes"
+      ],
+      "gender": "women",
+      "title": "Women’s shoes · general conversion (approximate)",
+      "source": "https://www.nordstrom.com/sizeguides/2132_sizeguide.pdf",
+      "verified_on": "2026-12-07",
+      "approximate": true,
+      "rows": [
+        {
+          "US": "4",
+          "EU": "34",
+          "IT": "34"
+        },
+        {
+          "US": "4.5",
+          "EU": "34.5",
+          "IT": "34.5"
+        },
+        {
+          "US": "5",
+          "EU": "35",
+          "IT": "35"
+        },
+        {
+          "US": "5.5",
+          "EU": "35.5",
+          "IT": "35.5"
+        },
+        {
+          "US": "6",
+          "EU": "36",
+          "IT": "36"
+        },
+        {
+          "US": "6.5",
+          "EU": "36.5",
+          "IT": "36.5"
+        },
+        {
+          "US": "7",
+          "EU": "37",
+          "IT": "37"
+        },
+        {
+          "US": "7.5",
+          "EU": "37.5",
+          "IT": "37.5"
+        },
+        {
+          "US": "8",
+          "EU": "38",
+          "IT": "38"
+        },
+        {
+          "US": "8.5",
+          "EU": "38.5",
+          "IT": "38.5"
+        },
+        {
+          "US": "9",
+          "EU": "39",
+          "IT": "39"
+        },
+        {
+          "US": "9.5",
+          "EU": "39.5",
+          "IT": "39.5"
+        },
+        {
+          "US": "10",
+          "EU": "40",
+          "IT": "40"
+        },
+        {
+          "US": "10.5",
+          "EU": "40.5",
+          "IT": "40.5"
+        },
+        {
+          "US": "11",
+          "EU": "41",
+          "IT": "41"
+        },
+        {
+          "US": "11.5",
+          "EU": "41.5",
+          "IT": "41.5"
+        },
+        {
+          "US": "12",
+          "EU": "42",
+          "IT": "42"
+        },
+        {
+          "US": "13",
+          "EU": "43",
+          "IT": "43"
+        },
+        {
+          "US": "14",
+          "EU": "44",
+          "IT": "44"
+        }
+      ]
+    },
+    {
+      "id": "general-men-shoes",
+      "brand": "*",
+      "category": "shoes",
+      "subcategories": [
+        "sneakers",
+        "boots",
+        "ankle_boots",
+        "heels",
+        "pumps",
+        "flats",
+        "loafers",
+        "sandals",
+        "mules",
+        "slippers",
+        "other_shoes"
+      ],
+      "gender": "men",
+      "title": "Men’s shoes · general conversion (approximate)",
+      "source": "https://www.nordstrom.com/sizeguides/2_sizeguide.pdf",
+      "verified_on": "2026-12-07",
+      "approximate": true,
+      "rows": [
+        {
+          "US": "5",
+          "EU": "38",
+          "IT": "38"
+        },
+        {
+          "US": "5.5",
+          "EU": "38.5",
+          "IT": "38.5"
+        },
+        {
+          "US": "6",
+          "EU": "39",
+          "IT": "39"
+        },
+        {
+          "US": "6.5",
+          "EU": "39.5",
+          "IT": "39.5"
+        },
+        {
+          "US": "7",
+          "EU": "40",
+          "IT": "40"
+        },
+        {
+          "US": "7.5",
+          "EU": "40.5",
+          "IT": "40.5"
+        },
+        {
+          "US": "8",
+          "EU": "41",
+          "IT": "41"
+        },
+        {
+          "US": "8.5",
+          "EU": "41.5",
+          "IT": "41.5"
+        },
+        {
+          "US": "9",
+          "EU": "42",
+          "IT": "42"
+        },
+        {
+          "US": "9.5",
+          "EU": "42.5",
+          "IT": "42.5"
+        },
+        {
+          "US": "10",
+          "EU": "43",
+          "IT": "43"
+        },
+        {
+          "US": "10.5",
+          "EU": "43.5",
+          "IT": "43.5"
+        },
+        {
+          "US": "11",
+          "EU": "44",
+          "IT": "44"
+        },
+        {
+          "US": "11.5",
+          "EU": "44.5",
+          "IT": "44.5"
+        },
+        {
+          "US": "12",
+          "EU": "45",
+          "IT": "45"
+        },
+        {
+          "US": "13",
+          "EU": "46",
+          "IT": "46"
+        },
+        {
+          "US": "14",
+          "EU": "47",
+          "IT": "47"
+        },
+        {
+          "US": "15",
+          "EU": "48",
+          "IT": "48"
+        },
+        {
+          "US": "16",
+          "EU": "49",
+          "IT": "49"
+        }
+      ]
     }
   ]
 }

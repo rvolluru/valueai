@@ -13,8 +13,8 @@ def test_analysis_normalization_retains_estimated_packed_dimensions_and_large_we
     assert result['estimated_length_in']==20 and result['dimensions_source']=='analysis'
     listing={'analysis':{'item_profile':{'shipping_profile':result}}}
     assert _estimated_shipping_weight_oz_from_listing(listing,Settings())==320
-    with pytest.raises(ValueError, match='5 lb'):
-        validate_parcel(320,_estimated_shipping_dimensions_from_listing(listing))
+    parcel=validate_parcel(320,_estimated_shipping_dimensions_from_listing(listing))
+    assert parcel['weight_oz']==320 and parcel['length']==20
 
 
 def test_legacy_listing_uses_item_type_estimates_not_full_allowance():
@@ -25,8 +25,8 @@ def test_legacy_listing_uses_item_type_estimates_not_full_allowance():
         _estimated_shipping_dimensions_from_listing({'title':'Unknown','category':'unknown'})
 
 
-@pytest.mark.parametrize('weight,dimensions', [(81,{'length':12,'width':10,'height':3}), (12,{'length':17,'width':10,'height':3}), (12,{'length':12,'width':None,'height':3}), (float('nan'),{'length':12,'width':10,'height':3})])
-def test_invalid_or_oversized_estimates_are_blocked(weight,dimensions):
+@pytest.mark.parametrize('weight,dimensions', [(0,{'length':12,'width':10,'height':3}), (12,{'length':0,'width':10,'height':3}), (12,{'length':12,'width':None,'height':3}), (float('nan'),{'length':12,'width':10,'height':3}), (0.001,{'length':12,'width':10,'height':3})])
+def test_missing_or_invalid_estimates_are_blocked(weight,dimensions):
     with pytest.raises(ValueError): validate_parcel(weight,dimensions)
 
 

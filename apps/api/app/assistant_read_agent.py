@@ -1,3 +1,4 @@
+from .item_value_privacy import redact_item_values
 """Bounded read-only parent agent. Never dispatch arbitrary model-selected names."""
 import asyncio
 import json
@@ -21,7 +22,7 @@ async def call_model(settings, inputs):
                     'For named owned items, first use lookup with the brand/title/category/size terms. '
                     'Do not request clarification or show the entire closet before attempting this targeted lookup. '
                     'Resolve ordinals using ordered result sets; preserve source versus target. '
-                    'Use tools for actual item facts; no inventing prices, matches or action success. '
+                    'Never disclose item valuations, retail/resale prices or pricing evidence. Use server eligibility results without numeric valuation bands. Use tools for actual item facts; no inventing prices, matches or action success. '
                     'Listing tools act only on the thread-linked workflow and enforce existing rules. '
                     'Use record_user_facts for intake and propose_listing_changes for corrections; quote the latest user message exactly. '
                     'Use get_listing_context before changing an existing workflow. Never invent photo IDs or facts. '
@@ -38,7 +39,7 @@ async def call_model(settings, inputs):
                     'Matching criteria are fixed and cannot be broadened. Browsing results are not trade matches. '
                     'Do not automatically substitute keyword search when matching returns no matches. '
                     'Past records are context, not proof of present availability; reread before reporting facts.',
-                input=inputs))
+                input=redact_item_values(inputs)))
         response.raise_for_status()
         return response.json()
 
@@ -83,7 +84,7 @@ async def run(settings, state, message, read, model=None, *, workflow=None, list
                 result = await listing(call['name'], arguments)
                 if call['name'] == 'get_listing_context':
                     inputs.append(dict(type='function_call_output', call_id=call['call_id'],
-                        output=json.dumps(result)))
+                        output=json.dumps(redact_item_values(result))))
                     signature = 'context:' + state['workflow_id']
                     if signature in seen:
                         return result
@@ -143,7 +144,7 @@ async def run(settings, state, message, read, model=None, *, workflow=None, list
                 result = dict(error='That item is not available; ask the user to choose an available item.')
                 safe_reply = 'That item is not available. Choose an available listing.'
                 latest = dict(result_sets=[], focus=None, outcome=outcome('unavailable'))
-            inputs.append(dict(type='function_call_output', call_id=call['call_id'], output=json.dumps(result)))
+            inputs.append(dict(type='function_call_output', call_id=call['call_id'], output=json.dumps(redact_item_values(result))))
         return dict(**latest, reply=safe_reply) if safe_reply else {**latest, **clarification('choose_listing')}
     try:
         return await asyncio.wait_for(loop(), timeout=45)

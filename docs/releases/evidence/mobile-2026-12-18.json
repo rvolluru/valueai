@@ -1,0 +1,94 @@
+{
+  "builds": [
+    {
+      "environment": "production",
+      "id": "c4c918dd-14e4-4950-84cb-8bbf2da5cb8d",
+      "platform": "ANDROID",
+      "version": "1.0.0",
+      "build": "16",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/Qt8iWlcGUrkR39kGTTITL7R567-CwC1JsIQtrV25GCs.apk",
+      "identity": "package: name='com.jouft.app' versionCode='16' versionName='1.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "sha256": "25432e85b669ba8ff72ab0f6ad04aeda11464328201ada201360b7c7b2fba8e4",
+      "api_verified": "https://api.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "production",
+      "id": "b8a36a90-c9fc-4afd-84fb-e66e18824193",
+      "platform": "IOS",
+      "version": "1.0.0",
+      "build": "7",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/WtDM1sGdV-XKaKtRTy4u1Lt6qRknFZ0rWsYTFIxspR8.ipa",
+      "identity": {
+        "CFBundleIdentifier": "com.jouft.app",
+        "CFBundleShortVersionString": "1.0.0",
+        "CFBundleVersion": "7"
+      },
+      "sha256": "d3238721c119812c105284a6418495aab1b59c243b9034773023bf92569a2506",
+      "api_verified": "https://api.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "staging",
+      "id": "693fc05d-f42a-4845-8988-3256b9a50e4b",
+      "platform": "ANDROID",
+      "version": "0.1.0",
+      "build": "7",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/v8XHFOZ8t1Z2d_Hp1uZGpnCcmFuOlkVa7HgR44jIjJw.apk",
+      "identity": "package: name='com.jouft.app.dev' versionCode='7' versionName='0.1.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "sha256": "49ecea1564523a0877227d2085b1b4661692eb5b968d8b03c6138696db9f7139",
+      "api_verified": "https://staging.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "staging",
+      "id": "216ff901-46f9-4cf3-aab9-2091c474560f",
+      "platform": "IOS",
+      "version": "0.1.0",
+      "build": "73",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/cOyWSWnCL4uzFg9-tnTyKa5iT9GfQokJQgC6mExN8jo.ipa",
+      "identity": {
+        "CFBundleIdentifier": "com.jouft.app.dev",
+        "CFBundleShortVersionString": "0.1.0",
+        "CFBundleVersion": "73"
+      },
+      "sha256": "2e06b4048f4ecb3e2d4458a282f7e0e31127efa2d61b6cf06cd1b835a88c9be2",
+      "api_verified": "https://staging.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    }
+  ],
+  "submissions": {
+    "production": {
+      "build_id": "b8a36a90-c9fc-4afd-84fb-e66e18824193",
+      "state": "finished",
+      "exit_code": 0
+    },
+    "staging": {
+      "build_id": "216ff901-46f9-4cf3-aab9-2091c474560f",
+      "state": "finished",
+      "exit_code": 0
+    }
+  },
+  "validation": {
+    "shared_client_tests": 118,
+    "ios_export": true,
+    "android_export": true,
+    "all_artifact_configuration_verified": true,
+    "android_signatures_verified": true
+  },
+  "source_note": "EAS archives include current working-tree changes; displayed git commit metadata is 8c8e7fe, not a clean new release commit.",
+  "clerk_sdk": "@clerk/expo 4.18.10",
+  "source_hashes": {
+    "apps/mobile/App.js": "097add8a097bdf760d94284254fccc42642c1e1a3cb1c8c33e5164895ec5ab5f",
+    "apps/mobile/package.json": "aecbbf4a23264b9587fef7c6fe73aabcb6a978b91b7d3ec7988b867f3ae5d3d4",
+    "apps/mobile/package-lock.json": "46078598ce147e2bd16646d7f9d954870bd2a167629c7c638b7aa0f687c8635e"
+  }
+}

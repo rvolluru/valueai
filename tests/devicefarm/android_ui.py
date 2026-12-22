@@ -114,6 +114,8 @@ class AndroidUI:
         self.keyboard_down()
 
     def tab(self, name, destination):
+        name = {'Market':'Marketplace','Closet':'My Closet','Inbox':'Trades'}.get(name,name)
+        destination = {'Marketplace':'CURATED MATCHES','My Closet':'YOUR LISTINGS','Trade Inbox':'OFFERS','Trades':'OFFERS'}.get(destination,destination)
         # Create is a modal without the footer; navigating to its current
         # destination must not require a tab that is hidden by that modal.
         if self.has(destination):
@@ -131,7 +133,7 @@ class AndroidUI:
             if self.has(destination):
                 return
         for _ in range(8):
-            nodes = [n for n in self.nodes() if n.attrib.get('content-desc', '').upper().endswith(', ' + name.upper())]
+            nodes = [n for n in self.nodes() if (n.attrib.get('content-desc', '').upper() == name.upper() or n.attrib.get('content-desc', '').upper().endswith(', ' + name.upper()))]
             if nodes:
                 c = list(map(int, re.findall(r'\d+', nodes[-1].attrib['bounds'])))
                 self.driver.execute_script('mobile: clickGesture', {'x': (c[0]+c[2])//2, 'y': c[3] - max(1, (c[3]-c[1])//5)})
@@ -144,7 +146,7 @@ class AndroidUI:
         raise AssertionError('Tab navigation failed: ' + name)
 
     def show_gallery(self):
-        self.tap('Gallery', scroll=True)
+        self.tap('Magnify photo 1', scroll=True)
         # Revealing the heading alone leaves the image footer/disclosure clipped.
         size = self.driver.get_window_size()
         self.driver.swipe(size['width']//2, int(size['height']*.75),

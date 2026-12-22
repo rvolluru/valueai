@@ -1,5 +1,25 @@
 # Repository instructions
 
+## Item values are confidential: admins only
+
+- Never expose an item's monetary valuation, retail/resale price, pricing range,
+  pricing evidence, or a derived monetary estimate to non-admin users. This applies
+  to web/mobile screens, API responses, shares, exports, assistants, notifications,
+  emails, and cached/serialized payloads. Do not substitute a visible `$0`.
+- Enforce this on the server using verified admin authorization, not client flags,
+  user-editable metadata, or UI hiding alone. Keep private values available internally
+  for matching and trade calculations. New listing/analysis fields must fail closed.
+- Static, predefined signup preference ranges are not listing valuations and may
+  appear on the public waitlist form. Keep this allowance limited to the exact
+  public options contract. It must not expose submitted preferences, dynamic
+  pricing, or actual listing values to other non-admin users.
+- Actual customer charges, shipping fees, subscription prices, refunds, and receipts
+  remain visible to their authorized owner; these are not item valuations.
+- For changes touching these surfaces, extend the privacy regression tests with a
+  non-admin case and an admin case. Check notifications/email content as well as JSON.
+- Run `python scripts/check_item_value_privacy.py` before releasing. Do not bypass a
+  failing privacy check or weaken its assertions to accommodate a valuation leak.
+
 ## Keep analysis-process documentation current
 
 `docs/LISTING_ANALYSIS_PROCESS.md` is the authoritative functional description of
