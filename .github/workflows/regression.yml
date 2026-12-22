@@ -50,7 +50,7 @@ jobs:
           POSTGRES_DB: jouft_regression
         ports: ['5432:5432']
         options: >-
-          --health-cmd 'pg_isready -U regression -d jouft_regression'
+          --health-cmd "pg_isready -U regression -d jouft_regression"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v5

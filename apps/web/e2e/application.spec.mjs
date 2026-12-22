@@ -13,6 +13,11 @@ test.afterEach(async({page})=>expect(page.__errors).toEqual([]));
 async function login(page,identity='qa-owner',tab='profile'){
  await page.addInitScript(id=>{if(!localStorage.getItem('regression_identity'))localStorage.setItem('regression_identity',id)},identity);
  await page.goto(`/?tab=${tab}`);
+ if(tab==='profile'){
+  const saved=await(await page.request.get(`${api}/v1/me/profile-quiz`,{headers:{Authorization:`Bearer ${identity}`}})).json();
+  await expect(page.getByRole('textbox',{name:'First Name',exact:true})).toHaveValue(saved.first_name);
+  await expect(page.getByRole('switch',{name:'Receive email updates'})).toBeVisible();
+ }
 }
 for(const [path,text] of [['/','Luxury Deserves a Second Story'],['/request-access','Join waiting list'],['/request-access/','Join waiting list'],['/support','Getting started'],['/terms','Terms'],['/privacy','Privacy'],['/data-deletion','Deletion']]){
  test(`public page ${path} renders`,async({page})=>{
@@ -101,6 +106,8 @@ test('account and email settings save explicitly and recover from partial failur
  // Restore fixture values using the same user save journey.
  await first.fill(previousName);await email.click();
  await page.getByRole('button',{name:'Save Account',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Save Account',exact:true})).toBeDisabled();
+ await expect(page.getByText('Account saved.',{exact:true})).toBeVisible();
 });
 
 test('cancel restores account and email changes without saving',async({page})=>{
