@@ -1,8 +1,8 @@
 """Roll out an image to staging or production, preserving credentials and configuration.
 
-Migrations run before services change. The shipping loop is explicitly owned by the
-analysis worker; API replicas do not start competing loops. On rollout or smoke
-failure, services return to their previous definitions (migrations are additive).
+Migrations run before services change. Existing API/worker settings, including
+background-tracking ownership, are preserved. On rollout or smoke failure, services
+return to their previous definitions (migrations are additive).
 """
 import argparse
 import copy

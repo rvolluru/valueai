@@ -6,7 +6,7 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
-def test_rollout_preserves_credentials_commands_and_unrelated_runtime():
+def test_rollout_preserves_credentials_commands_and_all_runtime_settings():
     original = {'family': 'valueai-staging-api', 'revision': 25,
                 'containerDefinitions': [{'name': 'api', 'image': 'old', 'command': ['python', '-m', 'app.analysis_worker'],
                     'secrets': [{'name': 'SHIPPO_API_KEY', 'valueFrom': 'staging-secret'}],
@@ -18,7 +18,5 @@ def test_rollout_preserves_credentials_commands_and_unrelated_runtime():
         old, new = original['containerDefinitions'][0], candidate['containerDefinitions'][0]
         assert new['secrets'] == old['secrets']
         assert new['command'] == old['command']
-        env = {x['name']: x['value'] for x in new['environment']}
-        assert env == {'APP_ENV': 'staging', 'SHIPPING_REMINDER_ENABLED': str(worker).lower(),
-                       'SHIPPING_REMINDER_AUTO_TRACK': 'true', 'SHIPPING_REMINDER_POLL_SECONDS': '900'}
+        assert new['environment'] == old['environment']
         assert new['image'] == 'new' and old['image'] == 'old'
