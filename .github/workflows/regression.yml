@@ -1,0 +1,87 @@
+name: Application regression
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host regression (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.14']
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -e '.[dev]' 'Appium-Python-Client>=4,<6'
+      - run: mkdir -p output/regression
+      - run: python -m pytest tests --ignore=tests/devicefarm --ignore=tests/postgres --ignore=tests/acceptance -q --junitxml=output/regression/host.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: host-${{ matrix.python }}
+          path: output/regression
+  clients:
+    name: Client regression and web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm --prefix apps/mobile ci
+      - name: Run shared, web, and mobile JavaScript tests
+        run: |
+          mapfile -t tests < <(find packages/app-client/src apps/web/src/lib apps/mobile/src/lib -type f \( -name '*.test.mjs' -o -name '*.test.js' \) | sort)
+          test "${#tests[@]}" -gt 0
+          node --test "${tests[@]}"
+      - run: npm --prefix apps/web ci
+      - run: npm --prefix apps/web run build
+  docs:
+    name: Documentation regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python scripts/build_analysis_guide.py --check
+      - run: python scripts/build_docs_site.py --check
+  gate:
+    name: Regression gate
+    if: always()
+    needs: [host, clients, docs]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every regression job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          results = json.loads(os.environ['RESULTS'])
+          failed = {name: job['result'] for name, job in results.items() if job['result'] != 'success'}
+          if failed:
+              raise SystemExit(f'Regression gate blocked: {failed}')
+          print('All required regressions passed.')
+          PY

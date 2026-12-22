@@ -47,7 +47,8 @@
   },
   "devDependencies": {
     "@expo/metro-config": "~54.0.16",
-    "babel-preset-expo": "~54.0.10"
+    "babel-preset-expo": "~54.0.10",
+    "pngjs": "^7.0.0"
   },
   "expo": {
     "autolinking": {

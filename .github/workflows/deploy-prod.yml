@@ -22,7 +22,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  regression:
+    uses: ./.github/workflows/regression.yml
   deploy:
+    needs: [regression]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
