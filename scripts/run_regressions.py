@@ -19,6 +19,7 @@ def main():
          '--junitxml='+str(report/'host.xml')],
         ['node','--test',*[str(p.relative_to(ROOT)) for folder in ('packages/app-client/src','apps/web/src/lib','apps/mobile/src/lib') for p in sorted((ROOT/folder).rglob('*.test.*js'))]],
         [sys.executable,'scripts/build_analysis_guide.py','--check'],
+        [sys.executable,'scripts/build_docs_site.py','--check'],
         ['npm','--prefix','apps/web','run','build'],
     ]
     if args.postgres:

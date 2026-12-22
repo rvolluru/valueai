@@ -1,16 +1,16 @@
 # Regression coverage implementation status
 
-Updated December 21, 2026. Expanded source changes are implemented and verified locally.
+Updated December 21, 2026. Expanded source changes are committed in [PR #2](https://github.com/rvolluru/valueai/pull/2),
+with GitHub verification in progress.
 Core GitHub gate activation was merged in [PR #1](https://github.com/rvolluru/valueai/pull/1):
 `main` now requires the up-to-date `Regression gate`, including for administrators.
 The [merged-main run](https://github.com/rvolluru/valueai/actions/runs/50950955016)
 passed all jobs; [activation evidence](evidence/regression/2026-12-21/github-gates.json)
 records the verified protection settings.
 That gate covers the committed host suite on Python 3.11/3.14, shared/web/mobile
-JavaScript tests, web compilation, and generated documentation. Expanded browser,
-PostgreSQL, native-component and item-value privacy checks still require publishing
-their corresponding pending application changes; these local results are not evidence
-that those expanded layers ran on GitHub. Staging received a credentials-only
+JavaScript tests, web compilation, and generated documentation. PR #2 adds browser, PostgreSQL, native-component and item-value privacy checks
+to the required aggregate gate. Local results remain distinct from GitHub results;
+physical-device and external-provider acceptance are separate. Staging received a credentials-only
 ECS rollout using its existing application images; production was not changed. This document follows up on the
 [baseline audit](REGRESSION_TEST_AUDIT.md). It does not certify complete production acceptance.
 
@@ -101,10 +101,9 @@ or source file. Stripe authorization/refund tests create test-mode financial obj
 
 Do not declare all audit gaps closed from the passing local counts. In particular:
 
-1. Core gate verification passed in PR #1. Publish the expanded browser,
-   PostgreSQL, native-component and item-value privacy checks with their application
-   changes and add them to the required aggregate gate. Core host, JavaScript, web
-   build and documentation checks already have branch protection configured.
+1. Core gate verification passed in PR #1. Verify and merge PR #2 to activate
+   the expanded browser, PostgreSQL, native-component and privacy checks.
+   Branch protection continues to require the stable aggregate `Regression gate`.
 2. Fix/deploy the staging waitlist drift and rerun its smoke test.
 3. Complete the two-account payment/trade/receipt and 3DS acceptance journeys.
    Staging Stripe test keys, secret bindings and real webhook transport are now verified.
