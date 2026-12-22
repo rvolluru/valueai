@@ -45,3 +45,15 @@ photo cleanup, manual review, and analysis-related user actions/publication rule
   the analysis-guide GitHub workflow checks that both editions stay synchronized.
 - Documentation-only maintenance does not authorize deployment or unrelated code
   changes. Preserve unrelated worktree changes.
+
+## Application deployments run through GitHub Actions
+
+- Use `.github/workflows/deploy-prod.yml` (Deploy Application) on protected `main`
+  for normal staging/production application deployments. Select staging, production,
+  or both. A merge runs checks; deployment requires an explicit workflow dispatch.
+- Do not run local AWS rollout scripts as the default deployment path. They are
+  implementation helpers invoked by the gated GitHub job; direct use requires an
+  explicit recovery/administrative request.
+- Preserve the current environment configuration and AWS Secrets Manager bindings.
+  Application rollouts must not apply Terraform or copy production billing/postage
+  credentials into staging. Use `validate_only=true` to verify setup without rollout.

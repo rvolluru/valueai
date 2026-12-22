@@ -1,481 +1,151 @@
-name: Deploy Production
+name: Deploy Application
 
 on:
   workflow_dispatch:
     inputs:
-      preserve_runtime:
-        description: "Use current ECS configuration for an application/environment-only rollout"
-        required: false
-        default: false
-        type: boolean
-      full_terraform:
-        description: "Run full Terraform apply (required for infra changes)"
-        required: false
+      environment:
+        description: "Environment to deploy"
+        required: true
+        default: staging
+        type: choice
+        options: [staging, production, both]
+      validate_only:
+        description: "Verify GitHub/AWS access and runtime configuration without building or deploying"
+        required: true
         default: false
         type: boolean
 
 permissions:
   contents: read
 
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
-
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      environments: ${{ steps.targets.outputs.environments }}
+    steps:
+      - name: Require protected main and select targets
+        id: targets
+        env:
+          TARGET: ${{ inputs.environment }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          case "$TARGET" in
+            staging) echo 'environments=["staging"]' >> "$GITHUB_OUTPUT" ;;
+            production) echo 'environments=["production"]' >> "$GITHUB_OUTPUT" ;;
+            both) echo 'environments=["staging","production"]' >> "$GITHUB_OUTPUT" ;;
+            *) exit 1 ;;
+          esac
   regression:
+    needs: plan
     uses: ./.github/workflows/regression.yml
   privacy:
+    needs: plan
     uses: ./.github/workflows/item-value-privacy.yml
   deploy:
-    needs: [privacy, regression]
+    needs: [plan, privacy, regression]
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: ${{ fromJSON(needs.plan.outputs.environments) }}
+    environment: ${{ matrix.environment }}
+    concurrency:
+      group: deploy-${{ matrix.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
       AWS_REGION: us-east-1
-      ECR_REPOSITORY: valueai-mvp-api
-      TF_DIR: infra/terraform
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+      AWS_DEFAULT_REGION: us-east-1
+      DEPLOY_ENVIRONMENT: ${{ matrix.environment }}
+      VALIDATE_ONLY: ${{ inputs.validate_only }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
-          fetch-depth: 2
-
-      - name: Configure AWS credentials
+          python-version: '3.11'
+      - run: python -m pip install boto3 httpx
+      - name: Authenticate to AWS with GitHub OIDC
         uses: aws-actions/configure-aws-credentials@v5
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: jouft-${{ github.run_id }}
+          allowed-account-ids: '537595754494'
           aws-region: ${{ env.AWS_REGION }}
-
-      - name: Login to Amazon ECR
-        id: login-ecr
+      - name: Validate current runtime and read public build configuration
+        id: runtime
+        run: |
+          aws --version
+          mkdir -p output/deployment
+          python scripts/github_deployment.py --environment "$DEPLOY_ENVIRONMENT" \
+            --report output/deployment/preflight.json --github-output "$GITHUB_OUTPUT"
+      - name: Login to environment ECR repository
+        if: inputs.validate_only == false
         uses: aws-actions/amazon-ecr-login@v2
-
       - name: Set up Docker Buildx
+        if: inputs.validate_only == false
         uses: docker/setup-buildx-action@v3
-
-      - name: Build and push API image (with Clerk build arg)
+      - name: Build and push the exact checked-out commit
+        if: inputs.validate_only == false
         id: image
-        timeout-minutes: 20
         env:
-          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: prod-${{ github.run_number }}-${{ github.sha }}
-          VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.VITE_CLERK_PUBLISHABLE_KEY }}
+          REPOSITORY: ${{ steps.runtime.outputs.repository }}
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ steps.runtime.outputs.clerk_key }}
+          VITE_LISTING_AGENT_ENABLED: ${{ steps.runtime.outputs.listing_agent_enabled }}
+          VITE_ASSISTANT_CONVERSATIONS_ENABLED: ${{ steps.runtime.outputs.assistant_enabled }}
         run: |
           set -euo pipefail
-          test -n "${VITE_CLERK_PUBLISHABLE_KEY}"
-          case "${VITE_CLERK_PUBLISHABLE_KEY}" in
-            pk_*) ;;
-            *) echo "VITE_CLERK_PUBLISHABLE_KEY is missing/invalid (must start with pk_)" >&2; exit 1 ;;
-          esac
-          echo "clerk_key_present=yes"
-          echo "clerk_key_len=${#VITE_CLERK_PUBLISHABLE_KEY}"
-          echo "clerk_key_prefix=${VITE_CLERK_PUBLISHABLE_KEY:0:3}"
-          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
-          docker buildx build \
-            --progress plain \
-            --platform linux/arm64 \
-            --cache-from type=gha \
-            --cache-to type=gha,mode=max \
-            -f apps/api/Dockerfile \
-            --build-arg VITE_CLERK_PUBLISHABLE_KEY="${VITE_CLERK_PUBLISHABLE_KEY}" \
-            --build-arg VITE_LISTING_AGENT_ENABLED=true \
-            --build-arg VITE_ASSISTANT_CONVERSATIONS_ENABLED=true \
-            -t "${IMAGE_URI}" \
-            --push \
-            .
-          echo "image_uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
-
-      - name: Write production tfvars from secret
+          IMAGE="$REPOSITORY:github-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_SHA"
+          docker buildx build --platform linux/arm64 --progress plain \
+            --cache-from type=gha --cache-to type=gha,mode=max \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --build-arg "VITE_CLERK_PUBLISHABLE_KEY=$VITE_CLERK_PUBLISHABLE_KEY" \
+            --build-arg "VITE_LISTING_AGENT_ENABLED=$VITE_LISTING_AGENT_ENABLED" \
+            --build-arg "VITE_ASSISTANT_CONVERSATIONS_ENABLED=$VITE_ASSISTANT_CONVERSATIONS_ENABLED" \
+            -f apps/api/Dockerfile -t "$IMAGE" --push .
+          echo "uri=$IMAGE" >> "$GITHUB_OUTPUT"
+      - name: Migrate and deploy while preserving runtime configuration
+        id: rollout
+        if: inputs.validate_only == false
         env:
-          TFVARS_PROD_B64: ${{ secrets.TFVARS_PROD_B64 }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          PHOTOROOM_API_KEY: ${{ secrets.PHOTOROOM_API_KEY }}
-          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          EXPO_PUSH_HEALTH_TOKEN: ${{ secrets.EXPO_PUSH_HEALTH_TOKEN }}
-          SHIPPO_API_KEY: ${{ secrets.SHIPPO_API_KEY }}
-          SHIPPO_DEFAULT_CONTACT_EMAIL: ${{ secrets.SHIPPO_DEFAULT_CONTACT_EMAIL }}
-          SHIPPO_DEFAULT_CONTACT_PHONE: ${{ secrets.SHIPPO_DEFAULT_CONTACT_PHONE }}
+          IMAGE: ${{ steps.image.outputs.uri }}
         run: |
-          set -euo pipefail
-          test -n "${TFVARS_PROD_B64}"
-          mkdir -p "${TF_DIR}"
-          echo "${TFVARS_PROD_B64}" | base64 --decode > "${TF_DIR}/terraform.tfvars"
-          # CI uses aws-actions credentials, not local AWS profiles.
-          # Force local-only vars to null to avoid provider profile lookup errors.
-          if grep -qE '^[[:space:]]*aws_profile[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-            sed -i.bak -E 's#^[[:space:]]*aws_profile[[:space:]]*=.*#aws_profile                       = null#' "${TF_DIR}/terraform.tfvars"
-          else
-            echo 'aws_profile                       = null' >> "${TF_DIR}/terraform.tfvars"
-          fi
-          if grep -qE '^[[:space:]]*aws_assume_role_arn[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-            sed -i.bak -E 's#^[[:space:]]*aws_assume_role_arn[[:space:]]*=.*#aws_assume_role_arn               = null#' "${TF_DIR}/terraform.tfvars"
-          fi
-          if grep -qE '^[[:space:]]*image_staging_photoroom_enabled[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-            sed -i.bak -E 's#^[[:space:]]*image_staging_photoroom_enabled[[:space:]]*=.*#image_staging_photoroom_enabled = false#' "${TF_DIR}/terraform.tfvars"
-          else
-            echo 'image_staging_photoroom_enabled = false' >> "${TF_DIR}/terraform.tfvars"
-          fi
-          if grep -qE '^[[:space:]]*gpt_item_profile_timeout_s[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-            sed -i.bak -E 's#^[[:space:]]*gpt_item_profile_timeout_s[[:space:]]*=.*#gpt_item_profile_timeout_s = 240#' "${TF_DIR}/terraform.tfvars"
-          else
-            echo 'gpt_item_profile_timeout_s = 240' >> "${TF_DIR}/terraform.tfvars"
-          fi
-          if grep -qE '^[[:space:]]*listing_analysis_attempt_timeout_s[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-            sed -i.bak -E 's#^[[:space:]]*listing_analysis_attempt_timeout_s[[:space:]]*=.*#listing_analysis_attempt_timeout_s = 300#' "${TF_DIR}/terraform.tfvars"
-          else
-            echo 'listing_analysis_attempt_timeout_s = 300' >> "${TF_DIR}/terraform.tfvars"
-          fi
-          for setting in \
-            'daily_match_feed_enabled = true' \
-            'daily_match_feed_utc_hour = 14' \
-            'analysis_worker_desired_count = 3' \
-            'analysis_worker_autoscaling_enabled = true' \
-            'analysis_worker_min_count = 2' \
-            'analysis_worker_max_count = 5' \
-            'analysis_worker_queue_depth_target = 1' \
-            'analysis_worker_oldest_age_target_s = 120'; do
-            name="${setting%% *}"
-            if grep -qE "^[[:space:]]*${name}[[:space:]]*=" "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*${name}[[:space:]]*=.*#${setting}#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "${setting}" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          done
-          if [ -n "${STRIPE_SECRET_KEY:-}" ]; then
-            if grep -qE '^[[:space:]]*stripe_secret_key[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*stripe_secret_key[[:space:]]*=.*#stripe_secret_key                  = \"${STRIPE_SECRET_KEY}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "stripe_secret_key                  = \"${STRIPE_SECRET_KEY}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-          if [ -n "${STRIPE_PUBLISHABLE_KEY:-}" ]; then
-            if grep -qE '^[[:space:]]*stripe_publishable_key[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*stripe_publishable_key[[:space:]]*=.*#stripe_publishable_key             = \"${STRIPE_PUBLISHABLE_KEY}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "stripe_publishable_key             = \"${STRIPE_PUBLISHABLE_KEY}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-          if [ -n "${STRIPE_WEBHOOK_SECRET:-}" ]; then
-            if grep -qE '^[[:space:]]*stripe_webhook_secret[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*stripe_webhook_secret[[:space:]]*=.*#stripe_webhook_secret              = \"${STRIPE_WEBHOOK_SECRET}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "stripe_webhook_secret              = \"${STRIPE_WEBHOOK_SECRET}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-          if [ -n "${EXPO_PUSH_HEALTH_TOKEN:-}" ]; then
-            if grep -qE '^[[:space:]]*expo_push_health_token[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*expo_push_health_token[[:space:]]*=.*#expo_push_health_token             = \"${EXPO_PUSH_HEALTH_TOKEN}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "expo_push_health_token             = \"${EXPO_PUSH_HEALTH_TOKEN}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-          if [ -n "${OPENAI_API_KEY:-}" ]; then
-            if grep -qE '^[[:space:]]*openai_api_key[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*openai_api_key[[:space:]]*=.*#openai_api_key                    = \"${OPENAI_API_KEY}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "openai_api_key                    = \"${OPENAI_API_KEY}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-          if [ -n "${PHOTOROOM_API_KEY:-}" ]; then
-            if grep -qE '^[[:space:]]*photoroom_api_key[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*photoroom_api_key[[:space:]]*=.*#photoroom_api_key                 = \"${PHOTOROOM_API_KEY}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "photoroom_api_key                 = \"${PHOTOROOM_API_KEY}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-          if [ -n "${SHIPPO_API_KEY:-}" ]; then
-            if grep -qE '^[[:space:]]*shippo_api_key[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*shippo_api_key[[:space:]]*=.*#shippo_api_key                   = \"${SHIPPO_API_KEY}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "shippo_api_key                   = \"${SHIPPO_API_KEY}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-          if [ -n "${SHIPPO_DEFAULT_CONTACT_EMAIL:-}" ]; then
-            if grep -qE '^[[:space:]]*shippo_default_contact_email[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*shippo_default_contact_email[[:space:]]*=.*#shippo_default_contact_email         = \"${SHIPPO_DEFAULT_CONTACT_EMAIL}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "shippo_default_contact_email         = \"${SHIPPO_DEFAULT_CONTACT_EMAIL}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-          if [ -n "${SHIPPO_DEFAULT_CONTACT_PHONE:-}" ]; then
-            if grep -qE '^[[:space:]]*shippo_default_contact_phone[[:space:]]*=' "${TF_DIR}/terraform.tfvars"; then
-              sed -i.bak -E "s#^[[:space:]]*shippo_default_contact_phone[[:space:]]*=.*#shippo_default_contact_phone         = \"${SHIPPO_DEFAULT_CONTACT_PHONE}\"#" "${TF_DIR}/terraform.tfvars"
-            else
-              echo "shippo_default_contact_phone         = \"${SHIPPO_DEFAULT_CONTACT_PHONE}\"" >> "${TF_DIR}/terraform.tfvars"
-            fi
-          fi
-
-      - name: Decide deploy mode (fast ECS vs full Terraform)
-        id: mode
-        run: |
-          set -euo pipefail
-          infra_changed=false
-          if git rev-parse --verify HEAD^ >/dev/null 2>&1; then
-            if git diff --name-only HEAD^ HEAD | grep -q '^infra/terraform/'; then
-              infra_changed=true
-            fi
-          fi
-          if [[ "${{ github.event.inputs.preserve_runtime || 'false' }}" == "true" && "${{ github.event.inputs.full_terraform || 'false' }}" != "true" ]]; then
-            echo "use_terraform=false" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event.inputs.full_terraform || 'false' }}" == "true" || "${infra_changed}" == "true" ]]; then
-            echo "use_terraform=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "use_terraform=false" >> "$GITHUB_OUTPUT"
-          fi
-          project_name=$(grep -E '^[[:space:]]*project_name[[:space:]]*=' "${TF_DIR}/terraform.tfvars" | head -1 | sed -E 's/.*=[[:space:]]*"([^"]+)".*/\1/')
-          if [ -z "${project_name}" ]; then
-            project_name="valueai-mvp"
-          fi
-          echo "project_name=${project_name}" >> "$GITHUB_OUTPUT"
-          echo "infra_changed=${infra_changed}" >> "$GITHUB_OUTPUT"
-
-      - name: Migrate database before application rollout
-        timeout-minutes: 18
+          TARGET=staging
+          if [ "$DEPLOY_ENVIRONMENT" = production ]; then TARGET=prod; fi
+          python scripts/deploy_preserving_runtime.py --environment "$TARGET" \
+            --image "$IMAGE" --github-gated --report output/deployment/rollout.json
+      - uses: actions/setup-node@v4
+        if: inputs.validate_only == false
+        with:
+          node-version: '22'
+      - name: Verify deployed public pages on the target environment
+        id: smoke
+        if: inputs.validate_only == false
         env:
-          IMAGE_URI: ${{ steps.image.outputs.image_uri }}
-          PROJECT_NAME: ${{ steps.mode.outputs.project_name }}
+          PLAYWRIGHT_BASE_URL: ${{ steps.runtime.outputs.origin }}
         run: |
-          set -euo pipefail
-          python scripts/run_ecs_migrations.py \
-            --cluster "${PROJECT_NAME}-cluster" \
-            --service "${PROJECT_NAME}-api" \
-            --image "${IMAGE_URI}"
-
-      - name: Fast deploy API image via ECS (skip Terraform)
-        if: steps.mode.outputs.use_terraform == 'false'
+          npm --prefix apps/web ci
+          cd apps/web
+          npx playwright install --with-deps chromium
+          npm run test:smoke
+      - name: Roll back if deployed browser smoke fails
+        if: failure() && steps.rollout.outcome == 'success' && steps.smoke.outcome == 'failure'
+        run: python scripts/rollback_github_deployment.py --report output/deployment/rollout.json
+      - name: Record deployment or validation result
+        if: always()
         env:
-          IMAGE_URI: ${{ steps.image.outputs.image_uri }}
-          PROJECT_NAME: ${{ steps.mode.outputs.project_name }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          PHOTOROOM_API_KEY: ${{ secrets.PHOTOROOM_API_KEY }}
-          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          EXPO_PUSH_HEALTH_TOKEN: ${{ secrets.EXPO_PUSH_HEALTH_TOKEN }}
-          SHIPPO_API_KEY: ${{ secrets.SHIPPO_API_KEY }}
-          SHIPPO_DEFAULT_CONTACT_EMAIL: ${{ secrets.SHIPPO_DEFAULT_CONTACT_EMAIL }}
-          SHIPPO_DEFAULT_CONTACT_PHONE: ${{ secrets.SHIPPO_DEFAULT_CONTACT_PHONE }}
+          RESULT: ${{ job.status }}
         run: |
-          set -euo pipefail
-          CLUSTER="${PROJECT_NAME}-cluster"
-          SERVICE="${PROJECT_NAME}-api"
-          WORKER_SERVICE="${PROJECT_NAME}-analysis-worker"
-          CURRENT_TASK_DEF_ARN=$(aws ecs describe-services \
-            --cluster "${CLUSTER}" \
-            --services "${SERVICE}" \
-            --query 'services[0].taskDefinition' \
-            --output text)
-          aws ecs describe-task-definition --task-definition "${CURRENT_TASK_DEF_ARN}" > /tmp/current-td.json
-          jq --arg IMAGE "${IMAGE_URI}" \
-             --arg OPENAI_API_KEY "${OPENAI_API_KEY:-}" \
-             --arg PHOTOROOM_API_KEY "${PHOTOROOM_API_KEY:-}" \
-             --arg STRIPE_SECRET_KEY "${STRIPE_SECRET_KEY:-}" \
-             --arg STRIPE_PUBLISHABLE_KEY "${STRIPE_PUBLISHABLE_KEY:-}" \
-             --arg STRIPE_WEBHOOK_SECRET "${STRIPE_WEBHOOK_SECRET:-}" \
-             --arg EXPO_PUSH_HEALTH_TOKEN "${EXPO_PUSH_HEALTH_TOKEN:-}" \
-             --arg SHIPPO_API_KEY "${SHIPPO_API_KEY:-}" \
-             --arg SHIPPO_DEFAULT_CONTACT_EMAIL "${SHIPPO_DEFAULT_CONTACT_EMAIL:-}" \
-             --arg SHIPPO_DEFAULT_CONTACT_PHONE "${SHIPPO_DEFAULT_CONTACT_PHONE:-}" '
-            def upsert_env($n; $v):
-              if ((.secrets // []) | map(.name) | index($n)) != null then .
-              elif ($v|length) == 0 then .
-              elif ((.environment // []) | map(.name) | index($n)) != null
-              then .environment = ((.environment // []) | map(if .name == $n then .value = $v else . end))
-              else .environment = ((.environment // []) + [{name: $n, value: $v}])
-              end;
-            .taskDefinition
-            | del(
-                .taskDefinitionArn,
-                .revision,
-                .status,
-                .requiresAttributes,
-                .compatibilities,
-                .registeredAt,
-                .registeredBy
-              )
-            | .containerDefinitions |= map(
-                if .name == "api"
-                then
-                  (.image = $IMAGE
-                  | upsert_env("IMAGE_STAGING_PHOTOROOM_ENABLED"; "false")
-                  | upsert_env("IMAGE_STAGING_ENABLED"; "false"))
-                else . end
-              )
-          ' /tmp/current-td.json > /tmp/new-td.json
-          NEW_TASK_DEF_ARN=$(aws ecs register-task-definition \
-            --cli-input-json file:///tmp/new-td.json \
-            --query 'taskDefinition.taskDefinitionArn' \
-            --output text)
-          aws ecs update-service \
-            --cluster "${CLUSTER}" \
-            --service "${SERVICE}" \
-            --task-definition "${NEW_TASK_DEF_ARN}" \
-            --force-new-deployment >/dev/null
-          aws ecs wait services-stable --cluster "${CLUSTER}" --services "${SERVICE}"
-
-          CURRENT_WORKER_TASK_DEF_ARN=$(aws ecs describe-services \
-            --cluster "${CLUSTER}" \
-            --services "${WORKER_SERVICE}" \
-            --query 'services[0].taskDefinition' \
-            --output text)
-          if [ -z "${CURRENT_WORKER_TASK_DEF_ARN}" ] || [ "${CURRENT_WORKER_TASK_DEF_ARN}" = "None" ]; then
-            echo "Analysis worker service ${WORKER_SERVICE} was not found" >&2
-            exit 1
-          fi
-          aws ecs describe-task-definition --task-definition "${CURRENT_WORKER_TASK_DEF_ARN}" > /tmp/current-worker-td.json
-          jq --arg IMAGE "${IMAGE_URI}" '
-            def upsert_env($n; $v):
-              if ((.secrets // []) | map(.name) | index($n)) != null then .
-              elif ((.environment // []) | map(.name) | index($n)) != null
-              then .environment = ((.environment // []) | map(if .name == $n then .value = $v else . end))
-              else .environment = ((.environment // []) + [{name: $n, value: $v}])
-              end;
-            .taskDefinition
-            | del(
-                .taskDefinitionArn,
-                .revision,
-                .status,
-                .requiresAttributes,
-                .compatibilities,
-                .registeredAt,
-                .registeredBy
-              )
-            | .containerDefinitions |= map(
-                .image = $IMAGE
-                | upsert_env("IMAGE_STAGING_PHOTOROOM_ENABLED"; "false")
-                  | upsert_env("IMAGE_STAGING_ENABLED"; "false")
-              )
-          ' /tmp/current-worker-td.json > /tmp/new-worker-td.json
-          NEW_WORKER_TASK_DEF_ARN=$(aws ecs register-task-definition \
-            --cli-input-json file:///tmp/new-worker-td.json \
-            --query 'taskDefinition.taskDefinitionArn' \
-            --output text)
-          aws ecs update-service \
-            --cluster "${CLUSTER}" \
-            --service "${WORKER_SERVICE}" \
-            --task-definition "${NEW_WORKER_TASK_DEF_ARN}" \
-            --force-new-deployment >/dev/null
-          aws ecs wait services-stable --cluster "${CLUSTER}" --services "${WORKER_SERVICE}"
-
-          SUBNETS=$(aws ecs describe-services --cluster "${CLUSTER}" --services "${SERVICE}" \
-            --query 'services[0].networkConfiguration.awsvpcConfiguration.subnets' --output text | tr '\t' ',')
-          SECURITY_GROUPS=$(aws ecs describe-services --cluster "${CLUSTER}" --services "${SERVICE}" \
-            --query 'services[0].networkConfiguration.awsvpcConfiguration.securityGroups' --output text | tr '\t' ',')
-          ASSIGN_PUBLIC_IP=$(aws ecs describe-services --cluster "${CLUSTER}" --services "${SERVICE}" \
-            --query 'services[0].networkConfiguration.awsvpcConfiguration.assignPublicIp' --output text)
-          cat > /tmp/openai-smoke.py <<'PY'
-          import json
-          import os
-          import sys
-
-          import httpx
-
-          key = os.getenv("OPENAI_API_KEY", "").strip()
-          result = {"openai_key_configured": bool(key), "status_code": None, "error": None}
-          from app.deps import get_settings, get_db
-          settings = get_settings()
-          assert settings.listing_agent_enabled is True
-          assert settings.assistant_conversations_enabled is True
-          assert settings.gpt_pricing_model_routing_enabled is True
-          assert settings.gpt_new_listing_pricing_model == "gpt-6.1-sol"
-          assert settings.gpt_item_profile_model == "gpt-5"
-          assert settings.gpt_controlled_research_enabled is False
-          db = get_db()
-          db.fetchone("SELECT COUNT(*) FROM assistant_conversations")
-          db.fetchone("SELECT COUNT(*) FROM assistant_conversation_turns")
-          db.fetchone("SELECT COUNT(*) FROM listing_agent_sessions")
-          result["assistant_flags_and_tables_verified"] = True
-          row = db.fetchone("SELECT COUNT(*) FROM listing_pricing_models")
-          result["persisted_model_assignments"] = row[0]
-          result["new_listing_model"] = settings.gpt_new_listing_pricing_model
-          exit_code = 1
-          if not key:
-              result["error"] = "OPENAI_API_KEY missing"
-          else:
-              try:
-                  access = httpx.get(
-                      "https://api.openai.com/v1/models/" + settings.gpt_new_listing_pricing_model,
-                      headers={"Authorization": f"Bearer {key}"}, timeout=30,
-                  )
-                  access.raise_for_status()
-                  resp = httpx.post(
-                      "https://api.openai.com/v1/responses",
-                      headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                      json={"model": settings.gpt_new_listing_pricing_model, "input": "Return only OK."},
-                      timeout=60,
-                  )
-                  result["status_code"] = resp.status_code
-                  if resp.status_code < 400:
-                      exit_code = 0
-                  else:
-                      result["error"] = resp.text[:800]
-              except Exception as exc:
-                  result["error"] = str(exc)
-
-          print("OPENAI_DEPLOY_SMOKE=" + json.dumps(result))
-          error = str(result.get("error") or "")
-          if "insufficient_quota" in error or "credit_balance_exhausted" in error:
-              sys.exit(86)
-          sys.exit(exit_code)
-          PY
-          jq -n --rawfile code /tmp/openai-smoke.py \
-            '{containerOverrides:[{name:"api",command:["python","-c",$code]}]}' > /tmp/openai-smoke-overrides.json
-          SMOKE_TASK_ARN=$(aws ecs run-task \
-            --cluster "${CLUSTER}" \
-            --task-definition "${NEW_TASK_DEF_ARN}" \
-            --launch-type FARGATE \
-            --network-configuration "awsvpcConfiguration={subnets=[${SUBNETS}],securityGroups=[${SECURITY_GROUPS}],assignPublicIp=${ASSIGN_PUBLIC_IP}}" \
-            --overrides file:///tmp/openai-smoke-overrides.json \
-            --query 'tasks[0].taskArn' \
-            --output text)
-          set +e
-          aws ecs wait tasks-stopped --cluster "${CLUSTER}" --tasks "${SMOKE_TASK_ARN}"
-          SMOKE_EXIT=$(aws ecs describe-tasks --cluster "${CLUSTER}" --tasks "${SMOKE_TASK_ARN}" \
-            --query 'tasks[0].containers[0].exitCode' --output text)
-          set -e
-          if [ "${SMOKE_EXIT}" != "0" ]; then
-            echo "OpenAI post-deploy smoke test failed with exit code ${SMOKE_EXIT}; rolling back to ${CURRENT_TASK_DEF_ARN}" >&2
-            aws ecs update-service \
-              --cluster "${CLUSTER}" \
-              --service "${SERVICE}" \
-              --task-definition "${CURRENT_TASK_DEF_ARN}" \
-              --force-new-deployment >/dev/null
-            aws ecs wait services-stable --cluster "${CLUSTER}" --services "${SERVICE}"
-            aws ecs update-service \
-              --cluster "${CLUSTER}" \
-              --service "${WORKER_SERVICE}" \
-              --task-definition "${CURRENT_WORKER_TASK_DEF_ARN}" \
-              --force-new-deployment >/dev/null
-            aws ecs wait services-stable --cluster "${CLUSTER}" --services "${WORKER_SERVICE}"
-            exit 1
-          fi
-          echo "Fast ECS deploy completed on ${SERVICE} and ${WORKER_SERVICE} with ${IMAGE_URI}"
-
-      - name: Setup Terraform
-        if: steps.mode.outputs.use_terraform == 'true'
-        uses: hashicorp/setup-terraform@v4
-
-      - name: Write terraform backend config from secret
-        if: steps.mode.outputs.use_terraform == 'true'
-        working-directory: ${{ env.TF_DIR }}
-        env:
-          TF_BACKEND_CONFIG_B64: ${{ secrets.TF_BACKEND_CONFIG_B64 }}
-        run: |
-          set -euo pipefail
-          test -n "${TF_BACKEND_CONFIG_B64}"
-          echo "${TF_BACKEND_CONFIG_B64}" | base64 --decode > backend.hcl
-
-      - name: Terraform apply (new image)
-        if: steps.mode.outputs.use_terraform == 'true'
-        working-directory: ${{ env.TF_DIR }}
-        run: |
-          set -euo pipefail
-          terraform init -input=false -backend-config=backend.hcl
-          terraform apply -auto-approve -input=false -var "container_image=${{ steps.image.outputs.image_uri }}"
-  browser-smoke:
-    needs: deploy
-    uses: ./.github/workflows/browser-smoke.yml
+          echo "### $DEPLOY_ENVIRONMENT — $RESULT" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit: $GITHUB_SHA; validate only: $VALIDATE_ONLY" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deployment-${{ matrix.environment }}
+          path: |
+            output/deployment/
+            apps/web/playwright-report/
+            apps/web/test-results/
