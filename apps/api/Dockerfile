@@ -29,6 +29,8 @@ RUN --mount=type=cache,target=/root/.cache/pip pip install -r requirements.base.
 FROM python:3.11-slim
 
 WORKDIR /app
+# API and workers must resolve the same source tree and shared repository assets.
+ENV PYTHONPATH=/app/apps/api
 COPY --from=py-deps /usr/local /usr/local
 COPY pyproject.toml README.md ./
 COPY apps/api ./apps/api

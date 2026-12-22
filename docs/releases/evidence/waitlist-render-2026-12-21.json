@@ -1,0 +1,73 @@
+{
+  "build": {
+    "environment": "prod",
+    "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:waitlist-hotfix-20261221183710",
+    "base_image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:release-20261221074656",
+    "previous_definition": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:229",
+    "scope": [
+      "public waitlist form",
+      "waitlist options contract",
+      "optional legacy request field"
+    ],
+    "recommendations_excluded": true,
+    "access_requests_sha256": "98510600298a7161d2c71afa08cf3c90b658cd3679416a04394e1715e0403023"
+  },
+  "deployment": {
+    "environment": "prod",
+    "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:waitlist-hotfix-20261221183710",
+    "previous": {
+      "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:229",
+      "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:90"
+    },
+    "deployed": {
+      "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:230",
+      "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:91"
+    },
+    "image_digests": [
+      "sha256:f280da6b40c5865bbe078eee51f03584c73dc4d6573b3bd55e11ad0e8c0226b5",
+      "sha256:f280da6b40c5865bbe078eee51f03584c73dc4d6573b3bd55e11ad0e8c0226b5"
+    ],
+    "health": 200,
+    "authenticated_routes_require_login": true,
+    "background_tracking_owner": "analysis-worker",
+    "auto_track": true,
+    "runtime_credentials_preserved": true,
+    "services": [
+      {
+        "name": "valueai-mvp-api",
+        "running": 2,
+        "desired": 2
+      },
+      {
+        "name": "valueai-mvp-analysis-worker",
+        "running": 2,
+        "desired": 2
+      }
+    ]
+  },
+  "artifact_verification": {
+    "recommendation_mvp_excluded": true,
+    "public_value_question_removed": true,
+    "graceful_options_validation_packaged": true,
+    "api_source_matches_hotfix": true
+  },
+  "live_verification": {
+    "url": "https://www.jouft.com/request-access",
+    "html_status": 200,
+    "options_status": 200,
+    "public_options_keys": [
+      "states",
+      "brands",
+      "clothing_sizes",
+      "shoe_sizes",
+      "listing_quantities",
+      "consent_text"
+    ],
+    "legacy_value_field_required": false,
+    "new_frontend_contract_verified": true,
+    "recommendation_mvp_excluded": true,
+    "anonymous_browser_form_rendered": true,
+    "screenshot": "docs/qa/evidence/waitlist/2026-12-21/production-form.png",
+    "live_submission_sent": false
+  }
+}

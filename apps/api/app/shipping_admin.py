@@ -34,6 +34,9 @@ def refund_purchase(db, settings, purchase_id, actor):
         purchase = get_purchase(db, purchase_id);result = purchase['result']
         if result.get('refund'):
             # Intent is durable before POST; an unknown result is never reposted automatically.
+            if str(result['refund'].get('status') or '').upper()=='SUCCESS':
+                from .shipping_payments import refund_card
+                return refund_card(db,settings,purchase_id,result)
             return result
         tid = result.get('transaction_id')
         if not tid or purchase['status'] != 'purchased':
@@ -62,6 +65,9 @@ def refund_purchase(db, settings, purchase_id, actor):
             except Exception:
                 result['refund']['status']='uncertain'
             reconcile_result(db,purchase_id,result)
+        if str(result.get('refund',{}).get('status') or '').upper()=='SUCCESS':
+            from .shipping_payments import refund_card
+            result=refund_card(db,settings,purchase_id,result)
         return result
 
 
@@ -97,6 +103,8 @@ def router_for(get_db, get_settings, require_admin):
             try:result=recover(settings,'jouft:'+purchase_id,p['result'],payload.transaction_id)
             except Exception:raise HTTPException(409,'Provider transaction could not be verified')
             if not result:raise HTTPException(409,'No matching transaction found; purchase remains blocked')
+            from .shipping_payments import capture_payment
+            result=capture_payment(db,settings,purchase_id,result)
             result['reconciled_by']=principal.subject;result['reconciled_at']=utc_now_iso()
             reconcile_result(db,purchase_id,result)
             return get_purchase(db,purchase_id)
@@ -114,5 +122,8 @@ def router_for(get_db, get_settings, require_admin):
             response=client.get(settings.shippo_api_base_url.rstrip('/')+'/refunds/'+quote(rid,safe='')+'/',headers={'Authorization':'ShippoToken '+settings.shippo_api_key})
             response.raise_for_status();refund['status']=response.json().get('status') or 'UNKNOWN'
         result['refund']=refund;reconcile_result(db,purchase_id,result)
+        if str(refund.get('status') or '').upper()=='SUCCESS':
+            from .shipping_payments import refund_card
+            result=refund_card(db,settings,purchase_id,result)
         return result
     return router

@@ -14,7 +14,7 @@ def shipment(flow):
     main, db, settings, _, _ = flow
     actor = AuthPrincipal('clerk', 'sender', {})
     quote = main.get_shipping_quote('trade', actor, db, settings)
-    row = main.create_shipping_labels('trade', ShippingLabelCreateRequest(confirmed=True, rate_id=quote.rate_id), actor, db, settings)['shipments'][0]
+    row = main.create_shipping_labels('trade', ShippingLabelCreateRequest(confirmed=True, payment_method_id="card", rate_id=quote.rate_id), actor, db, settings)['shipments'][0]
     return row
 
 

@@ -7,12 +7,12 @@ from app import main
 
 def test_owner_cannot_publish_pending_pricing_review():
     db = SimpleNamespace(list_owner_listings=lambda *args, **kwargs: [
-        {"listing_id": "listing", "brand": "Brand", "analysis": {"pricing_review": {"status": "pending"}}}
+        {"listing_id": "listing", "brand": "Brand", "estimated_value": 100, "analysis": {"pricing_review": {"status": "pending"}}}
     ])
     with pytest.raises(HTTPException) as error:
         main.update_listing(
-            "listing", SimpleNamespace(brand="Brand", status="Active"),
-            None, SimpleNamespace(subject="owner"), db, None, None, None,
+            "listing", SimpleNamespace(brand="Brand", status="Active", analysis={}, estimated_value=0, source_item_id=None),
+            None, SimpleNamespace(subject="owner", auth_type="clerk", claims={}), db, None, None, None,
         )
     assert error.value.status_code == 409
     assert "manual pricing review" in error.value.detail

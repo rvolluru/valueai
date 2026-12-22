@@ -1,0 +1,28 @@
+{
+  "environment": "staging",
+  "stable": true,
+  "services": {
+    "valueai-staging-api": {
+      "previous_task_definition": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:46",
+      "task_definition": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:47",
+      "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api@sha256:2c276a90fef0ae868bdded8dcfbbc78318cb06e18947366dfd0349c48324f5b4",
+      "non_stripe_configuration_preserved": true,
+      "stripe_bindings": [
+        "STRIPE_SECRET_KEY",
+        "STRIPE_PUBLISHABLE_KEY",
+        "STRIPE_WEBHOOK_SECRET"
+      ]
+    },
+    "valueai-staging-analysis-worker": {
+      "previous_task_definition": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:33",
+      "task_definition": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:34",
+      "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api@sha256:2c276a90fef0ae868bdded8dcfbbc78318cb06e18947366dfd0349c48324f5b4",
+      "non_stripe_configuration_preserved": true,
+      "stripe_bindings": [
+        "STRIPE_SECRET_KEY",
+        "STRIPE_PUBLISHABLE_KEY",
+        "STRIPE_WEBHOOK_SECRET"
+      ]
+    }
+  }
+}

@@ -29,7 +29,15 @@ def purchase_once(db, *, offer_id, subject, rate_id, buy, reconcile=None):
         db.commit()  # Must survive a crash or timeout after the provider accepts payment.
         try:
             result = buy('jouft:' + purchase_id)
-        except Exception:
+        except Exception as error:
+            from .shipping_payments import PaymentRejected
+            current = db.fetchone(f'SELECT result_json FROM shipping_label_purchases WHERE purchase_id={db.param}', (purchase_id,))
+            db.commit()
+            if isinstance(error, PaymentRejected) and not json.loads(current[0] if current else '{}').get('provider_started'):
+                db.execute(f'UPDATE shipping_label_purchases SET status={db.param} WHERE purchase_id={db.param}', ('payment_rejected',purchase_id))
+                db.execute(f'INSERT INTO shipping_label_purchase_history SELECT * FROM shipping_label_purchases WHERE purchase_id={db.param}',(purchase_id,))
+                db.execute(f'DELETE FROM shipping_label_purchases WHERE purchase_id={db.param}',(purchase_id,));db.commit()
+                raise
             db.execute(f'UPDATE shipping_label_purchases SET status={db.param},updated_at={db.param} WHERE purchase_id={db.param}', ('uncertain', utc_now_iso(), purchase_id))
             db.commit()
             raise HTTPException(409, 'Shippo purchase outcome is uncertain. Refresh or contact support; do not purchase again.')

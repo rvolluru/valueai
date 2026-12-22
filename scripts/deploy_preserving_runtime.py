@@ -58,6 +58,11 @@ def main():
     prefix = f'537595754494.dkr.ecr.us-east-1.amazonaws.com/{project}-api:'
     if not args.image.startswith(prefix):
         raise ValueError('Image repository does not match target environment')
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parent / 'check_item_value_privacy.py')],
+        check=True,
+    )
+    subprocess.run([sys.executable, str(Path(__file__).resolve().parent / 'run_regressions.py'), '--browser', '--mobile'], check=True)
     session = boto3.Session(region_name='us-east-1')
     ecs = session.client('ecs')
     cluster = project + '-cluster'

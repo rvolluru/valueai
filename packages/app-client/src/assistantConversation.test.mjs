@@ -213,11 +213,13 @@ test('timeline retains previous assessments and result cards with their producin
   assert.match(rows[2].content, /not been assessed/);
   assert.equal(rows[1].isCurrent, false);
 });
-test('timeline estimated values use dollar formatting with separators and cents', async () => {
+test('user timeline never includes private estimated values', async () => {
   const { chronologicalChat } = await import('./assistantConversation.js');
   for (const [value, expected] of [[24, '$24'], [3100, '$3,100'], [23.5, '$23.50'], [0, '$0']]) {
     const [row] = chronologicalChat([], { timeline_events: [{ id: 'value', kind: 'actions',
       created_at: '2026-10-21T10:00:00Z', snapshot: { stage: 'published', listing: { title: 'Shorts', estimated_value: value } } }] });
-    assert.ok(row.content.includes(`Estimated value: ${expected}`));
+    assert.ok(!row.content.includes(expected));
+    assert.ok(!row.content.includes('Estimated value'));
+    assert.ok(row.content.includes('Shorts'));
   }
 });

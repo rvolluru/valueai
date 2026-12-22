@@ -7,12 +7,13 @@ Device Farm guide and need separate triage if they recur.
 
 | ID | Report | Classification | Severity | Repair priority | Status | Owner | Deployment / retest |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| WEB-PROFILE-2026-12-21 | [Profile save error cleared by refresh](bugs/WEB-PROFILE-2026-12-21.md) | Application | Medium | P1 | Fixed locally | Codex | Controlled browser race passes on Chromium/WebKit; not deployed |
 | WEB-SHIPPING-2026-12-02 | [Legacy receive-address shipping failure](bugs/WEB-SHIPPING-2026-12-02.md) | Application | High | P1 | Ready for retest | Codex | Local address resolution and visible errors fixed; tests passed; not deployed |
 | WEB-TRADE-ACCEPT-2026-12-02 | [Hidden acceptance conflict](bugs/WEB-TRADE-ACCEPT-2026-12-02.md) | Application UI | High | P1 | Ready for retest | Codex | Local fix and regression tests passed; not deployed; authenticated browser retest pending |
 | WEB-INBOX-2026-11-30 | [Inbox blank during shipment loading](bugs/WEB-INBOX-2026-11-30.md) | Application | High | P1 | Ready for final verification | Codex | Production hotfix f9443bf deployed; unit tests/build and live assets verified; authenticated browser retest pending |
 | DF-001 | [Android mannequin decision controls missing](bugs/ANDROID_MANNEQUIN_REVIEW_CONTROLS.md) | Application | High | P1 | Ready for final verification | Codex | Android build 4: include/exclude pass; second-account gallery check pending |
 | DF-002 | [Android post-publication refresh](bugs/DF-002_ANDROID_POST_PUBLISH_REFRESH.md) | Automation | Medium | P1 | Closed | Codex | Staging build 4: both publication retests pass |
-| DF-003 | [Staging transaction providers missing](bugs/DF-003_STAGING_TRANSACTION_CONFIGURATION.md) | Test data/configuration | High | P1 | Blocked | Unassigned | Runtime credentials missing; sandbox not established |
+| DF-003 | [Staging transaction providers missing](bugs/DF-003_STAGING_TRANSACTION_CONFIGURATION.md) | Test data/configuration | High | P1 | Ready for retest | Codex | Staging test credentials bound on API 47 / worker 34; real Stripe webhook and provider checks pass; native transaction workflows await retest |
 | DF-004 | [Re-signed APK guard](bugs/DF-004_ANDROID_RESIGNED_APK_GUARD.md) | Automation | High | P1 | Closed | Codex | Staging preflight and camera passed; changed-container path tested on host |
 | DF-005 | [OTP field selector](bugs/DF-005_ANDROID_VERIFICATION_FIELD_SELECTOR.md) | Automation | High | P1 | Closed | Codex | Verified on staging build 4; original failure and retest retained |
 | DF-006 | [Unicode notification selector](bugs/DF-006_ANDROID_UNICODE_TEXT_SELECTOR.md) | Automation | Medium | P1 | Closed | Codex | Notification history passed on staging build 4; DF-014 workaround documented |
@@ -37,3 +38,5 @@ Device Farm guide and need separate triage if they recur.
 Follow [the workflow](DEVICE_FARM_DEFECT_WORKFLOW.md) when adding or changing a report.
 
 | DF-021 | [Mobile login keyboard occlusion](bugs/DF-021_IOS_LOGIN_KEYBOARD_OCCLUSION.md) | Application UI | High | P1 | Ready for device retest | Codex | Local simulator password visibility passed; Android/physical-device and long-form acceptance pending; not distributed |
+
+| WEB-WAITLIST-2026-12-21 | [Public waiting-list render failure](bugs/WEB-WAITLIST-2026-12-21.md) | Application UI/API contract | High | P1 | Closed in production; Open in staging | Codex | Production browser smoke passes; staging waitlist crashes on undefined `.map`; smoke fails; deployment/retest needed |

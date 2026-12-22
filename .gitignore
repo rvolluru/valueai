@@ -30,3 +30,11 @@ infra/terraform/terraform.tfvars
 /output/
 /tmp/
 /artifacts/
+# Regression artifacts (reports are uploaded by CI)
+apps/web/.regression-dist/
+apps/web/playwright-report/
+apps/web/test-results/
+output/regression/
+.coverage*
+# Native test artifacts
+apps/mobile/coverage/

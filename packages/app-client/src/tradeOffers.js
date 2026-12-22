@@ -1,3 +1,11 @@
+// A details action becomes useful after an exchange item has been chosen.
+export function tradeOfferDetailsAction(offer) {
+  const status = String(offer?.status || 'pending').trim().toLowerCase();
+  if (['requested', 'pending'].includes(status)) return null;
+  if (['proposed', 'countered'].includes(status)) return 'Review proposal';
+  return 'View trade details';
+}
+
 export function tradeOfferGroup(offer) {
   const status = String(offer?.status || '').trim().toLowerCase();
   return ['declined', 'completed', 'finished'].includes(status) ? 'done' : 'active';

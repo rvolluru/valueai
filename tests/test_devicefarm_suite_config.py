@@ -529,3 +529,16 @@ def test_duplicate_node_queries_do_not_duplicate_a_card():
     from types import SimpleNamespace
     card = SimpleNamespace(rect={'x': 10, 'y': 20, 'width': 300, 'height': 400})
     assert unique_listing_card([card, card]) is card
+
+
+def test_release_specs_select_broad_suites_and_current_payment_navigation():
+    android=(ROOT/'tests/devicefarm/android-regression-test-spec.yml').read_text()
+    ios=(ROOT/'tests/devicefarm/ios-test-spec.yml').read_text()
+    assert 'JOUFT_TEST_SCENARIO=android_full' in android
+    assert 'JOUFT_TEST_SCENARIO=ios_regression' in ios
+    assert 'JOUFT_TEST_REQUIRE_COMPLETE=1' in ios
+    source=(ROOT/'tests/devicefarm/tests/test_android_workflows.py').read_text()
+    payment=source.split('def payment_add_default_remove',1)[1].split('\ndef ',1)[0]
+    assert "c.profile('Payments')" in payment and "c.profile('Subscription')" not in payment
+    shipping=source.split('def shipping_quote_label',1)[1].split('\ndef ',1)[0]
+    assert 'Get Shipping Quote' not in shipping

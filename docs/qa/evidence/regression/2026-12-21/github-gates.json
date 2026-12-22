@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-21",
+  "repository": "rvolluru/valueai",
+  "pull_request": "https://github.com/rvolluru/valueai/pull/1",
+  "merged_commit": "58fcba9f6f606f0362a9a4079020d4513b4be4c1",
+  "main_run": {
+    "url": "https://github.com/rvolluru/valueai/actions/runs/50950955016",
+    "status": "completed",
+    "conclusion": "success",
+    "jobs": [
+      {
+        "name": "Client regression and web build",
+        "conclusion": "success"
+      },
+      {
+        "name": "Host regression (Python 3.14)",
+        "conclusion": "success"
+      },
+      {
+        "name": "Host regression (Python 3.11)",
+        "conclusion": "success"
+      },
+      {
+        "name": "Documentation regression",
+        "conclusion": "success"
+      },
+      {
+        "name": "Regression gate",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "protection": {
+    "checks": [
+      {
+        "context": "Regression gate",
+        "app_id": 15368
+      }
+    ],
+    "strict": true,
+    "enforce_admins": true,
+    "required_conversation_resolution": true,
+    "allow_force_pushes": false,
+    "allow_deletions": false
+  },
+  "application_deployed": false,
+  "expanded_local_layers_published": false
+}

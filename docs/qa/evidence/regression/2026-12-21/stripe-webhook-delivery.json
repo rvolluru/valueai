@@ -1,0 +1,10 @@
+{
+  "target": "https://staging.jouft.com/v1/stripe/webhook",
+  "endpoint_id": "we_1UpFaCF5wnFg6XDwPHNSjdcb",
+  "event_id": "evt_3UpFiiF5wnFg6XDw1Zv86ssK",
+  "livemode": false,
+  "pending_webhooks": 0,
+  "all_destinations_acknowledged": true,
+  "enabled_endpoints": 1,
+  "sandbox_payment_refunded": true
+}

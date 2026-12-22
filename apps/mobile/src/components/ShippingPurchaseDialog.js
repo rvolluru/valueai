@@ -1,12 +1,17 @@
-import React from 'react';
-import { Modal, View, Text, Image, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
+import {shippingPaymentMethods,defaultShippingPaymentMethod,shippingPaymentLabel} from '../../../../packages/app-client/src/shippingPayment.mjs';
+import React,{useState} from 'react';
+import { Modal, View, Text, Image, ActivityIndicator, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-export default function ShippingPurchaseDialog({ purchase, onDecision }) {
+export default function ShippingPurchaseDialog({ purchase, onDecision, onDone, onDownload }) {
+  const [submitted,setSubmitted]=useState(false);
+  const pending=submitted||purchase?.processing;
+  const [paymentMethodId,setPaymentMethodId]=useState(()=>defaultShippingPaymentMethod(shippingPaymentMethods(purchase?.paymentMethods)));
   if (!purchase) return null;
-  const { quote, replacement } = purchase;
+  const { quote, replacement, success } = purchase;
   const info = quote.confirmation;
-  const parcel = info.parcel;
+  const methods=shippingPaymentMethods(purchase.paymentMethods);
+  const canPurchase=methods.some(method=>method.payment_method_id===paymentMethodId);
   const arrivalDate = quote.estimated_arrival_date || quote.delivery_estimate?.match(/Estimated arrival (\d{4}-\d{2}-\d{2})/)?.[1];
   const parsedArrival = arrivalDate ? new Date(`${arrivalDate}T12:00:00Z`) : null;
   const arrival = parsedArrival && !Number.isNaN(parsedArrival.getTime())
@@ -14,16 +19,19 @@ export default function ShippingPurchaseDialog({ purchase, onDecision }) {
     : null;
   const transitDays = quote.delivery_estimate?.match(/Carrier estimate: (\d+) business days/)?.[1];
   const address = (label, value) => <View style={s.address}><Text style={s.label}>{label}</Text><Text style={s.name}>{value.name}</Text><Text style={s.text}>{[value.line1, value.line2, [value.city, value.state, value.postal].filter(Boolean).join(', '), value.country].filter(Boolean).join('\n')}</Text></View>;
-  return <Modal visible transparent animationType="fade" onRequestClose={() => onDecision(false)} accessibilityViewIsModal>
+  return <Modal visible transparent animationType="fade" onRequestClose={() => { if(success) onDone(); else if(!pending) onDecision(false); }} accessibilityViewIsModal>
     <SafeAreaView style={s.overlay}><View style={s.card}>
+      {success ? <View style={s.content} accessibilityLiveRegion="polite"><Text style={s.label}>JOUFT</Text><Text style={s.title} accessibilityRole="header">Your shipping label is ready</Text><Text style={s.text}>{success.message}</Text><TouchableOpacity accessibilityRole="button" style={s.purchase} onPress={onDownload}><Text style={s.purchaseText}>Download label</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={s.cancel} onPress={onDone}><Text style={s.cancelText}>Done</Text></TouchableOpacity></View> : pending ? <View style={s.content} accessibilityRole="progressbar" accessibilityLiveRegion="polite" accessibilityState={{busy:true}}><ActivityIndicator size="large" color="#53191f"/><Text style={s.label}>JOUFT</Text><Text style={s.title}>Preparing your shipping label</Text><Text style={s.text}>We’re processing your payment and creating your label. This may take a moment.</Text><Text style={s.finePrint}>Please keep this screen open. You don’t need to purchase again.</Text></View> : <>
       <ScrollView contentContainerStyle={s.content}>
         <View style={s.logoRow}><Image source={require('../../assets/jouft-logo.png')} style={s.logo} resizeMode="contain" accessibilityLabel="Jouft"/><Text style={s.trademark}>™</Text></View>
         <Text style={s.label}>{replacement ? 'REPLACE SHIPPING LABEL' : 'READY TO SHIP'}</Text>
         <Text style={s.title} accessibilityRole="header">Review your shipping label</Text>
-        <Text style={s.text}>Check the addresses and package limits before purchasing.</Text>
+        <Text style={s.text}>Review the addresses, shipping service, and payment method before purchasing.</Text>
         <View style={s.service}><Text style={s.name}>{quote.carrier} · {quote.service_level}</Text><Text style={s.price}>{quote.currency || 'USD'} {quote.amount}</Text></View>
+        <View style={s.delivery}><Text style={s.label}>PAYMENT METHOD</Text>{methods.length?methods.map(method=><TouchableOpacity key={method.payment_method_id} accessibilityRole="radio" accessibilityState={{checked:paymentMethodId===method.payment_method_id}} style={[s.cancel,paymentMethodId===method.payment_method_id&&{borderColor:'#53191f',borderWidth:2}]} onPress={()=>setPaymentMethodId(method.payment_method_id)}><Text style={s.name}>{paymentMethodId===method.payment_method_id?'● ':'○ '}{shippingPaymentLabel(method)}</Text></TouchableOpacity>):<Text style={s.text}>Add a valid payment card before purchasing your label.</Text>}
+        <TouchableOpacity accessibilityRole="button" style={s.cancel} onPress={()=>onDecision({action:'manage_payment'})}><Text style={s.cancelText}>Add or manage payment methods</Text></TouchableOpacity><Text style={s.finePrint}>Your selected card will be charged {quote.currency || 'USD'} {quote.amount} for this label.</Text></View>
         {address('FROM', info.from)}{address('TO', info.to)}
-        <View style={s.allowance}><Text style={s.label}>LABEL PACKAGE DETAILS</Text><Text style={s.name}>{Number(parcel.weight_oz) / 16} lb</Text><Text style={s.text}>{parcel.length} × {parcel.width} × {parcel.height} {parcel.distance_unit}</Text></View>
+        <Text style={s.finePrint}>Shipping within the contiguous 48 US states and Washington, DC only.</Text>
         <View style={s.delivery}>
           <Text style={s.label}>ESTIMATED DELIVERY</Text>
           {arrival ? <><Text style={s.arrival}>{arrival}</Text><Text style={s.text}>If handed to the carrier today.</Text></> : <Text style={s.text}>An arrival estimate is not available from the carrier.</Text>}
@@ -31,9 +39,10 @@ export default function ShippingPurchaseDialog({ purchase, onDecision }) {
           {(arrival || transitDays) && <Text style={s.finePrint}>Dates are not guaranteed. Holidays, carrier cutoff times and later drop-off may delay delivery.</Text>}
         </View>
         {replacement && <Text style={s.text}>This purchases a new label. A refund will be requested for the old label, but approval is not guaranteed.</Text>}
-        <View style={s.disclosure}><Text style={s.text}>Confirm both addresses are correct and your actual packed parcel does not exceed the weight and dimensions shown.</Text><Text style={s.name}>Purchasing creates a paid label immediately.</Text><Text style={s.finePrint}>You pay for the label even if you do not ship.</Text></View>
+        <View style={s.disclosure}><Text style={s.text}>Confirm both addresses and your selected payment method are correct.</Text><Text style={s.name}>Purchasing creates a paid label immediately.</Text><Text style={s.finePrint}>You pay for the label even if you do not ship.</Text></View>
       </ScrollView>
-      <View style={s.footer}><TouchableOpacity accessibilityRole="button" style={s.cancel} onPress={() => onDecision(false)}><Text style={s.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={s.purchase} onPress={() => onDecision(true)}><Text style={s.purchaseText}>{replacement ? 'Purchase replacement' : 'Purchase label'}</Text></TouchableOpacity></View>
+      <View style={s.footer}><TouchableOpacity accessibilityRole="button" style={s.cancel} onPress={() => onDecision(false)}><Text style={s.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={[s.purchase,!canPurchase&&{opacity:.5}]} disabled={!canPurchase} onPress={() => {setSubmitted(true);onDecision({paymentMethodId});}}><Text style={s.purchaseText}>{replacement ? 'Purchase replacement' : 'Purchase label'}</Text></TouchableOpacity></View>
+      </>}
     </View></SafeAreaView>
   </Modal>;
 }

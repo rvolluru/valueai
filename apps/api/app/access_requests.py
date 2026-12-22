@@ -16,6 +16,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from .auth import require_admin_user
+from .access_request_choices import TYPICAL_TRADE_VALUE_RANGES
 from .deps import get_db
 from .settings import get_settings
 from .logging_utils import log_json
@@ -26,7 +27,7 @@ STATES = dict(entry.split(':', 1) for entry in 'AL:Alabama|AK:Alaska|AZ:Arizona|
 CLOTHING = ['XS', 'S', 'M', 'L', 'XL', 'XXL']
 SHOES = [str(n / 2).removesuffix('.0') for n in range(10, 25)]
 PIECES = ['1-5', '6-10', '11-20', '20+']
-VALUES = ['Under $150', '$150-300', '$300-600', '$600-1,000', '$1,000+']
+VALUES = list(TYPICAL_TRADE_VALUE_RANGES)
 CONSENT = 'I agree to receive emails from Jouft about my access request, invitations, and launch updates.'
 BRANDS = sorted([
     'Acne Studios', 'Akris', 'Alexander McQueen', 'ALEXIS', 'Alice + Olivia', 'AllSaints', 'Ami Paris',
@@ -55,7 +56,7 @@ class AccessRequest(BaseModel):
     owned_brands: list[str] = Field(min_length=1, max_length=5)
     wanted_brands: list[str] = Field(min_length=1, max_length=5)
     listing_quantity: str
-    typical_value: str
+    typical_value: str | None = None  # Required by the public form; optional for earlier clients.
     email_consent: Literal[True]
     website: str = Field(default='', max_length=200)  # Honeypot, not a user field.
 
@@ -78,6 +79,8 @@ class AccessRequest(BaseModel):
     @field_validator('state', 'listing_quantity', 'typical_value')
     @classmethod
     def valid_option(cls, value, info):
+        if info.field_name == 'typical_value' and value is None:
+            return None
         options = {'state': STATES, 'clothing_size': CLOTHING, 'shoe_size': SHOES, 'listing_quantity': PIECES, 'typical_value': VALUES}
         if value not in options[info.field_name]:
             raise ValueError('Choose one of the available options.')

@@ -52,7 +52,8 @@ def render(customer_name, status_category, items, url):
         f'Here {"are your shipping updates" if count != 1 else "is your shipping update"}, grouped together.', '']
     cards = []
     for item in items:
-        title = str(item.get('item_title') or 'Trade shipment')
+        from .item_value_privacy import item_value_text
+        title = item_value_text(item.get('item_title') or 'Trade shipment')
         trade_link, tracking_link, _ = shipment_links(item, url)
         text.extend([title, 'Trade: ' + str(item.get('offer_id') or ''),
             'Tracking: ' + str(item.get('tracking_number') or 'Pending'),

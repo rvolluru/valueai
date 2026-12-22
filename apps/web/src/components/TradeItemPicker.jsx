@@ -23,7 +23,7 @@ export default function TradeItemPicker({ offer, items, loading, error, selected
           </div>
           <div className="listing-review-details">
             <h2>{item.title || 'Untitled listing'}</h2>
-            <p className="editorial-meta">EST. ${Number(item.estimated_value || 0).toFixed(2)} · {item.brand || 'Unknown brand'} · {item.condition || 'Not provided'} · SIZE {item.size || 'Not provided'}</p>
+            <p className="editorial-meta">{item.brand || 'Unknown brand'} · {item.condition || 'Not provided'} · SIZE {item.size || 'Not provided'}</p>
             <p className="listing-review-description">{item.description || 'No description provided.'}</p>
             <div className="button-row listing-review-actions">
               <button className="ghost" type="button" onClick={() => onDetails(item)}>Open full listing</button>

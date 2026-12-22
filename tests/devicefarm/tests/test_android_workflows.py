@@ -412,17 +412,18 @@ def shipping_quote_label(t):
     f, a, c = t.cfg, t.app, t.c
     offer = t.api.offer(f['offer_id'])
     assert offer['status'] == 'accepted' and offer['target_listing']['title'] == f['target_title']
-    c.offer(f['target_title']); a.tap('Get Shipping Quote', scroll=True)
+    c.offer(f['target_title']); a.tap('Get shipping label', scroll=True)
     t.labels(f['quote_amount']); t.labels(f['currency'])
-    a.tap('Get shipping label', scroll=True); a.tap('Purchase label'); a.wait('Shipping label created.', 120)
+    a.tap('Purchase label'); a.wait('Your shipping label is ready', 120)
     rows = t.api.get('/v1/offers/' + f['offer_id'] + '/shipping-labels')['shipments']
     own = [row for row in rows if row.get('label_url')]
     assert own and all(row['offer_id'] == f['offer_id'] for row in own)
     from urllib.parse import urlsplit
     assert all(urlsplit(row['label_url']).scheme == 'https' and urlsplit(row['label_url']).hostname == f['label_host'] for row in own)
     ids = {row['shipment_id'] for row in rows}
-    a.tap('Download Label', scroll=True); a.driver.back()
-    c.relaunch(); c.offer(f['target_title']); a.tap('Refresh', scroll=True)
+    a.tap('Download label', scroll=True); a.driver.back()
+    if a.has('Done'):a.tap('Done')
+    c.relaunch(); c.offer(f['target_title'])
     assert {r['shipment_id'] for r in t.api.get('/v1/offers/' + f['offer_id'] + '/shipping-labels')['shipments']} == ids
 
 
@@ -441,7 +442,7 @@ def payment_add_default_remove(t):
     t.cleanup(cleanup)
     setup = t.api.call('POST', '/v1/me/payment-methods/stripe/setup-intent', {})
     assert setup['publishable_key'].startswith('pk_test_'), 'Refuse a live Stripe payment sheet'
-    c.profile('Subscription'); a.tap('Add', scroll=True)
+    c.profile('Payments'); a.tap('Add', scroll=True)
     # Stripe's native PaymentSheet: fixed provider test card only, no real card input.
     if a.has('Card'):
         a.tap('Card')
@@ -456,7 +457,7 @@ def payment_add_default_remove(t):
     label = new[0]['label']
     if not new[0]['is_default']:
         c.scoped(label, 'Set Default')
-    c.relaunch(); c.profile('Subscription')
+    c.relaunch(); c.profile('Payments')
     assert next(r for r in t.api.get('/v1/me/payment-methods')['items'] if r['payment_method_id'] == new[0]['payment_method_id'])['is_default']
     c.scoped(new[0]['label'] + ' • Default', 'Remove'); a.wait('Payment method removed.')
     eventually(lambda: all(r['payment_method_id'] != new[0]['payment_method_id'] for r in t.api.get('/v1/me/payment-methods')['items']))

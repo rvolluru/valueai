@@ -215,7 +215,7 @@ def run_listing_flow(*, publish=False, existing=False, after_save=None):
                 if node.attrib.get(attribute, '').strip()]
 
     def analysis_summary():
-        ready = visible('Edit') and (visible('Publish') or visible('Publish with mannequin image') or visible('Publish without mannequin image'))
+        ready = visible('Edit') and visible('Publish')
         values = screen_texts()
         prices = [float(value.replace(',', '')) for label in values
                   for value in re.findall(r'\$([0-9][0-9,]*(?:\.[0-9]{2})?)', label)]
@@ -227,13 +227,13 @@ def run_listing_flow(*, publish=False, existing=False, after_save=None):
                 description = values[index + 1]
                 break
         return {
-            'positive_valuation': any(value > 0 for value in prices),
+            'valuation_hidden': not prices,
             'description_present': bool(description and description != 'No description provided.'),
             'ready_for_review': ready,
         }
 
     def find_mannequin():
-        text('Gallery', timeout=10, scroll=True)
+        text('Magnify photo 1', timeout=10, scroll=True).click()
         # scrollIntoView only reveals the Gallery heading. The image and AI
         # disclosure underneath can still be clipped below the viewport.
         if not ios:
@@ -246,12 +246,16 @@ def run_listing_flow(*, publish=False, existing=False, after_save=None):
             values = screen_texts()
             if any(value.startswith('AI-generated styling preview.') for value in values):
                 assert 'Image unavailable' not in values, 'Generated mannequin image failed to load'
+                driver.save_screenshot(str(artifacts / 'expanded-mannequin.png'))
+                text('Close').click()
                 return True
             buttons = matches('Next photo')
             if not buttons:
+                text('Close').click()
                 return False
             buttons[0].click()
             time.sleep(1)
+        text('Close').click()
         return False
 
     def publish_with_image_decision():

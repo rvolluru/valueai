@@ -20,7 +20,7 @@ def _canonical_subject(claims: dict[str, Any], settings: Settings) -> str:
         return _SUBJECT_MAPPING["subjects"].get(subject, subject)
     return subject
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 
 from .settings import Settings, get_settings
 
@@ -68,7 +68,7 @@ def principal_has_admin_role(principal: AuthPrincipal) -> bool:
         claims.get("organization_role"),
         claims.get("permissions"),
     ]
-    for key in ("public_metadata", "private_metadata", "metadata", "unsafe_metadata"):
+    for key in ("public_metadata", "private_metadata", "metadata"):
         metadata = claims.get(key)
         if isinstance(metadata, dict):
             candidates.extend([
@@ -173,7 +173,7 @@ def _verify_clerk_token(token: str, settings: Settings) -> dict[str, Any]:
     return claims
 
 
-def get_request_principal(
+def _resolve_request_principal(
     x_api_key: Annotated[str | None, Header()] = None,
     authorization: Annotated[str | None, Header()] = None,
     settings: Settings = Depends(get_settings),
@@ -199,7 +199,7 @@ def get_request_principal(
     raise _unauthorized("Missing API key or Bearer token")
 
 
-def require_clerk_user(
+def _resolve_clerk_user(
     authorization: Annotated[str | None, Header()] = None,
     settings: Settings = Depends(get_settings),
 ) -> AuthPrincipal:
@@ -211,6 +211,29 @@ def require_clerk_user(
     if not sub:
         raise _unauthorized("Token missing subject")
     return AuthPrincipal(auth_type="clerk", subject=sub, claims=claims)
+
+
+def get_request_principal(
+    x_api_key: Annotated[str | None, Header()] = None,
+    authorization: Annotated[str | None, Header()] = None,
+    settings: Settings = Depends(get_settings),
+    request: Request = None,
+) -> AuthPrincipal:
+    principal = _resolve_request_principal(x_api_key, authorization, settings)
+    if request is not None:
+        request.scope['jouft_principal'] = principal
+    return principal
+
+
+def require_clerk_user(
+    authorization: Annotated[str | None, Header()] = None,
+    settings: Settings = Depends(get_settings),
+    request: Request = None,
+) -> AuthPrincipal:
+    principal = _resolve_clerk_user(authorization, settings)
+    if request is not None:
+        request.scope['jouft_principal'] = principal
+    return principal
 
 
 def require_admin_user(

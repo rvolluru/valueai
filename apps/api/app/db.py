@@ -315,6 +315,11 @@ class Database:
             )
             """,
             """
+            CREATE TABLE IF NOT EXISTS analysis_value_owners (
+              analysis_id TEXT PRIMARY KEY, owner_subject TEXT NOT NULL
+            )
+            """,
+            """
             CREATE TABLE IF NOT EXISTS analyses (
               analysis_id TEXT PRIMARY KEY,
               item_id TEXT NOT NULL,
@@ -4361,7 +4366,7 @@ class Database:
 
     def list_payment_methods(self, owner_subject: str) -> list[dict]:
         query = (
-            f"SELECT payment_method_id, owner_subject, provider, method_type, label, last4, brand, exp_month, exp_year, email, is_default, created_at, updated_at "
+            f"SELECT payment_method_id, owner_subject, provider, method_type, label, last4, brand, exp_month, exp_year, email, is_default, created_at, updated_at, invalid_reason "
             f"FROM user_payment_methods WHERE owner_subject = {self.param} ORDER BY is_default DESC, created_at DESC"
         )
         if self._sqlite_conn is not None:
@@ -4375,7 +4380,7 @@ class Database:
         out: list[dict] = []
         keys = [
             "payment_method_id", "owner_subject", "provider", "method_type", "label", "last4",
-            "brand", "exp_month", "exp_year", "email", "is_default", "created_at", "updated_at",
+            "brand", "exp_month", "exp_year", "email", "is_default", "created_at", "updated_at", "invalid_reason",
         ]
         for row in rows:
             data = dict(row) if isinstance(row, sqlite3.Row) else {k: row[idx] for idx, k in enumerate(keys)}
@@ -4391,6 +4396,8 @@ class Database:
                 "exp_year": data.get("exp_year"),
                 "email": data.get("email"),
                 "is_default": bool(data.get("is_default")),
+                "is_valid": not bool(data.get("invalid_reason")),
+                "invalid_reason": data.get("invalid_reason"),
                 "created_at": data.get("created_at"),
                 "updated_at": data.get("updated_at"),
             })
@@ -4459,7 +4466,7 @@ class Database:
 
     def get_payment_method(self, owner_subject: str, payment_method_id: str) -> dict | None:
         query = (
-            f"SELECT payment_method_id, owner_subject, provider, method_type, label, last4, brand, exp_month, exp_year, email, is_default, provider_token, created_at, updated_at "
+            f"SELECT payment_method_id, owner_subject, provider, method_type, label, last4, brand, exp_month, exp_year, email, is_default, provider_token, created_at, updated_at, invalid_reason "
             f"FROM user_payment_methods WHERE owner_subject = {self.param} AND payment_method_id = {self.param} LIMIT 1"
         )
         if self._sqlite_conn is not None:
@@ -4474,7 +4481,7 @@ class Database:
             return None
         keys = [
             "payment_method_id", "owner_subject", "provider", "method_type", "label", "last4",
-            "brand", "exp_month", "exp_year", "email", "is_default", "provider_token", "created_at", "updated_at",
+            "brand", "exp_month", "exp_year", "email", "is_default", "provider_token", "created_at", "updated_at", "invalid_reason",
         ]
         data = dict(row) if isinstance(row, sqlite3.Row) else {k: row[idx] for idx, k in enumerate(keys)}
         return {
@@ -4489,12 +4496,27 @@ class Database:
             "exp_year": data.get("exp_year"),
             "email": data.get("email"),
             "is_default": bool(data.get("is_default")),
+            "is_valid": not bool(data.get("invalid_reason")),
+            "invalid_reason": data.get("invalid_reason"),
             "provider_token": data.get("provider_token"),
             "created_at": data.get("created_at"),
             "updated_at": data.get("updated_at"),
         }
 
+    def invalidate_payment_method(self, owner_subject: str, payment_method_id: str, reason: str):
+        method = self.get_payment_method(owner_subject, payment_method_id)
+        if not method:
+            return
+        self.execute(
+            f"UPDATE user_payment_methods SET invalid_reason={self.param}, is_default=0, updated_at={self.param} WHERE owner_subject={self.param} AND (payment_method_id={self.param} OR (provider={self.param} AND provider_token={self.param}))",
+            (reason, utc_now_iso(), owner_subject, payment_method_id, method.get('provider'), method.get('provider_token')),
+        )
+        self.commit()
+
     def set_default_payment_method(self, owner_subject: str, payment_method_id: str) -> dict | None:
+        method = self.get_payment_method(owner_subject, payment_method_id)
+        if not method or not method.get("is_valid", True):
+            return None
         self.execute(f"UPDATE user_payment_methods SET is_default = 0 WHERE owner_subject = {self.param}", (owner_subject,))
         self.execute(
             f"UPDATE user_payment_methods SET is_default = 1, updated_at = {self.param} WHERE owner_subject = {self.param} AND payment_method_id = {self.param}",

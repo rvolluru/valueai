@@ -393,6 +393,8 @@ class PaymentMethodResponse(BaseModel):
     exp_month: int | None = None
     exp_year: int | None = None
     email: str | None = None
+    is_valid: bool = True
+    invalid_reason: str | None = None
     is_default: bool = False
     created_at: str
     updated_at: str
@@ -483,6 +485,7 @@ class ListedImage(BaseModel):
 
 
 class ListingSizeDetails(BaseModel):
+    conversion_kind: Literal["brand", "general"] | None = None
     tag_size: str = Field(min_length=1, max_length=24)
     system: Literal["US", "IT", "EU", "FR", "UK", "ALPHA", "JEANS", "CM", "UNSPECIFIED"]
     chart_id: str | None = None
@@ -500,7 +503,7 @@ class ListingCreateRequest(BaseModel):
     condition: ConditionGrade
     size: str | None = None
     size_details: ListingSizeDetails | None = None
-    estimated_value: float = Field(ge=0)
+    estimated_value: float = Field(default=0, ge=0)
     city: str = "Your area"
     image: str | None = None
     images: list[str] = Field(default_factory=list)
@@ -665,6 +668,7 @@ class ShippingQuoteResponse(BaseModel):
 
 
 class ShippingLabelCreateRequest(BaseModel):
+    payment_method_id: str | None = None
     refresh_purchase_id: str | None = None
     confirmed: bool = False
     rate_id: str | None = None

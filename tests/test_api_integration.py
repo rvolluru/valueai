@@ -49,7 +49,7 @@ def _make_image(text: str = "") -> bytes:
     return buf.getvalue()
 
 
-def _build_client():
+def _build_client(*, admin=False, owner=False):
     db_fd, db_path = tempfile.mkstemp(suffix=".db")
     os.close(db_fd)
     os.environ["DATABASE_URL"] = f"sqlite:///{db_path}"
@@ -94,6 +94,16 @@ def _build_client():
     from app.main import app
 
     app.dependency_overrides.clear()
+    if admin or owner:
+        from fastapi import Request
+        from app.auth import AuthPrincipal, get_request_principal, require_clerk_user
+        def verified_admin(request: Request):
+            principal = AuthPrincipal('clerk', 'api-key', {'role': 'admin'} if admin else {})
+            request.scope['jouft_principal'] = principal
+            return principal
+        app.dependency_overrides[get_request_principal] = verified_admin
+        app.dependency_overrides[require_clerk_user] = verified_admin
+        deps.get_db().set_billing_subscription('api-key', stripe_subscription_id=None, subscription_plan='free', subscription_billing_cycle='monthly', subscription_status='free', subscription_renewal_date=None)
     return TestClient(app)
 
 
@@ -516,6 +526,7 @@ def test_database_rejects_unsupported_listing_condition():
 
 def test_listing_support_request_creates_plain_customer_and_thread(monkeypatch):
     client = _build_client()
+    monkeypatch.setattr('app.main._send_support_email', lambda **kwargs: 'sent_test')
     listing_payload = {
         "title": "Support Test Bag",
         "mode": "trade",
@@ -540,7 +551,6 @@ def test_listing_support_request_creates_plain_customer_and_thread(monkeypatch):
         return {"createThread": {"thread": {"id": "th_test", "status": "TODO"}, "error": None}}
 
     monkeypatch.setattr("app.main._plain_graphql", fake_plain_graphql)
-    monkeypatch.setattr("app.main._send_support_email", lambda *args, **kwargs: None)
     response = client.post(
         f"/v1/listings/{listing_id}/support-requests",
         headers={"x-api-key": "test-key"},
@@ -844,17 +854,12 @@ def test_admin_incident_workflow_tracks_evaluation_and_resolution():
 
 
 def test_admin_analysis_rejection_creates_draft_regression_case():
-    client = _build_client()
+    client = _build_client(admin=True)
 
     from app.auth import AuthPrincipal, require_admin_user
     from app.deps import get_db
     from app.main import app
 
-    app.dependency_overrides[require_admin_user] = lambda: AuthPrincipal(
-        auth_type="clerk",
-        subject="admin-test",
-        claims={"sub": "admin-test", "role": "admin"},
-    )
     db = get_db()
     db.insert_item("item-review-test")
     db.insert_analysis(
@@ -1610,7 +1615,7 @@ def test_setup_intent_rejects_invalid_key_configuration_before_stripe(monkeypatc
             assert public not in response.text
 
 
-def test_activate_subscription_rejects_expired_card_before_calling_stripe():
+def test_activate_subscription_rejects_expired_card_before_calling_stripe(monkeypatch):
     client = _build_client()
 
     from app import deps, settings
@@ -1634,6 +1639,10 @@ def test_activate_subscription_rejects_expired_card_before_calling_stripe():
         is_default=True,
     )
 
+    # Expired cards are refreshed by the maintenance service before rejection.
+    # Keep the provider boundary mocked and verify its refreshed result is used.
+    import app.payment_method_maintenance as maintenance
+    monkeypatch.setattr(maintenance, 'refresh', lambda db, settings, owner, method: db.get_payment_method(owner, method))
     res = client.post(
         "/v1/me/subscription/activate",
         headers={"x-api-key": "test-key"},
@@ -2052,67 +2061,12 @@ def test_listing_title_from_analysis_replaces_unidentified_with_brand_category()
     assert title == "HERVE LEGER PARIS clothing item"
 
 
-def test_shippo_flat_rate_quote_overrides_display_amount_but_keeps_rate_id() -> None:
-    from app.main import _apply_shippo_flat_rate_quote, _estimated_shipping_weight_oz_from_listing
-    from app.settings import Settings
-
-    settings = Settings(
-        shippo_flat_rate_enabled=True,
-        shippo_flat_rate_amount="6.49",
-        shippo_flat_rate_currency="USD",
-        shippo_flat_rate_max_weight_oz=32,
-        shippo_parcel_weight_oz=32,
-    )
-    quote = {
-        "status": "quoted",
-        "carrier": "USPS",
-        "service_level": "Priority Mail",
-        "amount": "12.34",
-        "currency": "USD",
-        "rate_id": "shippo-rate-123",
-        "parcel_weight_oz": str(_estimated_shipping_weight_oz_from_listing({
-            "analysis": {
-                "item_profile": {
-                    "shipping_profile": {
-                        "item_type": "dress",
-                        "estimated_weight_oz": 20,
-                    }
-                }
-            }
-        }, settings)),
-    }
-
-    display_quote = _apply_shippo_flat_rate_quote(settings=settings, quote=quote)
-
-    assert display_quote["amount"] == "12.00"
-    assert display_quote["currency"] == "USD"
-    assert display_quote["rate_id"] == "shippo-rate-123"
-    assert quote["amount"] == "12.34"  # Provider quote remains unchanged.
-
-
-def test_standard_shipping_price_ignores_legacy_runtime_limits() -> None:
-    from app.main import _apply_shippo_flat_rate_quote
-    from app.settings import Settings
-
-    settings = Settings(
-        shippo_flat_rate_enabled=True,
-        shippo_flat_rate_amount="6.49",
-        shippo_flat_rate_max_weight_oz=32,
-        shippo_parcel_weight_oz=96,
-    )
-    quote = {
-        "status": "quoted",
-        "carrier": "USPS",
-        "service_level": "Priority Mail",
-        "amount": "14.50",
-        "currency": "USD",
-        "rate_id": "shippo-rate-456",
-    }
-
-    display_quote = _apply_shippo_flat_rate_quote(settings=settings, quote=quote)
-
-    assert display_quote["amount"] == "12.00"
-    assert display_quote["rate_id"] == quote["rate_id"]
+@pytest.mark.parametrize('carrier, expected', [('3.00', '6.00'), ('12.34', '15.00'), ('14.50', '18.00')])
+def test_customer_shipping_price_is_separate_from_carrier_cost(carrier, expected):
+    from app.shipping_pricing import customer_shipping_price
+    quote = {'amount': carrier, 'currency': 'USD', 'rate_id': 'carrier-rate'}
+    assert customer_shipping_price(quote['amount'], quote['currency']) == expected
+    assert quote == {'amount': carrier, 'currency': 'USD', 'rate_id': 'carrier-rate'}
 
 
 def test_google_places_address_suggest_parses_components(monkeypatch) -> None:
@@ -2249,7 +2203,7 @@ def test_shippo_tracking_snapshot_parses_delivery_status(monkeypatch) -> None:
 
 
 def test_analyze_response_schema_and_debug_payload() -> None:
-    client = _build_client()
+    client = _build_client(admin=True)
     _override_gpt_profiler(_stub_item_profile())
     files = [
         ("images", ("full_item.jpg", _make_image(), "image/jpeg")),
@@ -2311,7 +2265,7 @@ def test_client_state_round_trip_uses_backend_storage() -> None:
 
 
 def test_analyze_accepts_item_size_in_debug_hints() -> None:
-    client = _build_client()
+    client = _build_client(admin=True)
     files = [
         ("images", ("full_item.jpg", _make_image(), "image/jpeg")),
         ("images", ("nike_tag_closeup.jpg", _make_image("NIKE"), "image/jpeg")),
@@ -2488,7 +2442,7 @@ def test_presigned_upload_confirm_persists_images() -> None:
 
 
 def test_publish_listing_transition_queues_published_email(monkeypatch) -> None:
-    client = _build_client()
+    client = _build_client(owner=True)
     sent: list[dict] = []
 
     def fake_send_listing_published_email_if_configured(**kwargs):
@@ -2535,6 +2489,9 @@ def test_publish_listing_transition_queues_published_email(monkeypatch) -> None:
     )
     assert create.status_code == 200, create.text
     listing = create.json()
+    from app.deps import get_db
+    get_db().execute("UPDATE listings SET estimated_value = 1200 WHERE listing_id = ?", (listing["listing_id"],))
+    get_db().commit()
 
     publish_payload = {
         **listing,
@@ -2565,7 +2522,7 @@ def test_publish_listing_transition_queues_published_email(monkeypatch) -> None:
 
 
 def test_owner_can_publish_without_mannequin_and_rejection_survives_later_saves(monkeypatch):
-    client = _build_client()
+    client = _build_client(owner=True)
     from app import deps
 
     headers = {"x-api-key": "test-key"}
@@ -2582,6 +2539,8 @@ def test_owner_can_publish_without_mannequin_and_rejection_survives_later_saves(
     })
     assert created.status_code == 200, created.text
     listing = created.json()
+    deps.get_db().execute("UPDATE listings SET estimated_value = 130 WHERE listing_id = ?", (listing["listing_id"],))
+    deps.get_db().commit()
     url = f"/v1/listings/{listing['listing_id']}"
     payload = {**listing, "status": "Active"}
     assert client.put(url, headers=headers, json=payload).status_code == 409
@@ -2760,7 +2719,7 @@ def test_listings_support_limit_offset_pagination() -> None:
 
 @pytest.mark.parametrize('agent_enabled', [False, True])
 def test_create_listing_with_analyzing_status_queues_backend_analysis(monkeypatch, agent_enabled) -> None:
-    client = _build_client()
+    client = _build_client(admin=True)
     from app.deps import get_settings, get_db
     monkeypatch.setattr(get_settings(), 'listing_agent_enabled', agent_enabled)
     _override_gpt_profiler(
@@ -2819,7 +2778,7 @@ def test_create_listing_with_analyzing_status_queues_backend_analysis(monkeypatc
 
 
 def test_new_listing_reuses_verified_analysis_for_same_photos(monkeypatch) -> None:
-    client = _build_client()
+    client = _build_client(admin=True)
     profile = _stub_item_profile(
             brand="Louis Vuitton",
             model="Looping MM",
@@ -2898,7 +2857,8 @@ def test_new_listing_reuses_verified_analysis_for_same_photos(monkeypatch) -> No
     assert listing['analysis']['item_profile']['resale_price_breakdown'] == analyze_res.json()['item_profile']['resale_price_breakdown']
 
 
-def test_create_listing_reuses_verified_analysis_across_accounts_for_identical_photos() -> None:
+@pytest.mark.parametrize("admin", [False, True])
+def test_cross_account_analysis_reuse_respects_source_ownership_and_privacy(admin) -> None:
     client = _build_client()
     _override_gpt_profiler(
         _stub_item_profile(
@@ -2914,7 +2874,12 @@ def test_create_listing_reuses_verified_analysis_across_accounts_for_identical_p
     from app.main import app
 
     def principal_for(subject: str):
-        return lambda: AuthPrincipal(auth_type="clerk", subject=subject, claims={"sub": subject})
+        from fastapi import Request
+        def resolve(request: Request):
+            principal=AuthPrincipal(auth_type="clerk",subject=subject,claims={"sub":subject,**({"role":"admin"} if admin else {})})
+            request.scope['jouft_principal']=principal
+            return principal
+        return resolve
 
     image_bytes = _make_image("HL")
     app.dependency_overrides[get_request_principal] = principal_for("user-one")
@@ -2984,12 +2949,19 @@ def test_create_listing_reuses_verified_analysis_across_accounts_for_identical_p
     assert listing["title"] == "Bandage Dress"
     assert listing["brand"] == "Herve Leger"
     assert listing["condition"] == "New"
-    assert listing["estimated_value"] == 475
+    if admin:assert listing["estimated_value"] == 475
+    else:assert "estimated_value" not in listing
+    assert db.get_listing_by_id(listing["listing_id"])["estimated_value"] == 475
     assert listing["image"] == image_url
     assert listing["images"] == [image_url]
-    assert listing["analysis"]["item_id"] == "item-account-two-upload"
-    assert listing["analysis"]["debug"]["analysis_reuse"]["scope"] == "global"
-    assert listing["analysis"]["debug"]["analysis_reuse"]["source_item_id"] == "item-account-one-analysis"
+    assert listing["analysis"]["item_id"]
+    assert listing["source_item_id"] == listing["analysis"]["item_id"]
+    if admin:
+        assert listing["analysis"]["debug"]["analysis_reuse"]["scope"] == "global"
+        assert listing["analysis"]["debug"]["analysis_reuse"]["source_item_id"] == "item-account-one-analysis"
+    else:
+        assert db.get_latest_listing_analysis_job(listing["listing_id"], "user-two")["status"] == "succeeded"
+        assert "valuation" not in listing["analysis"]
 
 
 def test_create_listing_with_analyzing_status_marks_failed_when_images_are_unreadable() -> None:
@@ -3464,7 +3436,7 @@ def test_plain_new_condition_replaces_primary_nwt_framing_with_non_nwt_breakdown
 
 def test_analyze_rejects_unqualified_gemini_retail_reference(monkeypatch) -> None:
     os.environ["GPT_ITEM_PROFILE_ENABLED"] = "true"
-    client = _build_client()
+    client = _build_client(admin=True)
     from app.deps import get_gpt_item_profiler, get_valuation_service
     from app.gpt_item_profile import GptItemProfileResult
     from app.main import app
@@ -3552,7 +3524,7 @@ def test_analyze_rejects_unqualified_gemini_retail_reference(monkeypatch) -> Non
 
 def test_analyze_uses_original_upload_bytes_for_item_profile(monkeypatch) -> None:
     os.environ["GPT_ITEM_PROFILE_ENABLED"] = "true"
-    client = _build_client()
+    client = _build_client(admin=True)
     from app.deps import get_gpt_item_profiler
     from app.gpt_item_profile import GptItemProfileResult
     from app.main import app
@@ -3615,7 +3587,7 @@ def test_analyze_uses_original_upload_bytes_for_item_profile(monkeypatch) -> Non
 
 
 def test_analyze_unknown_brand_requests_more_photos() -> None:
-    client = _build_client()
+    client = _build_client(admin=True)
     _override_gpt_profiler(None)
     files = [("images", ("full_item.jpg", _make_image(), "image/jpeg"))]
     res = client.post(
@@ -3668,7 +3640,7 @@ def test_analyze_warns_when_user_condition_conflicts_with_model() -> None:
 
 
 def test_user_condition_drives_valuation_before_model_is_trusted() -> None:
-    client = _build_client()
+    client = _build_client(admin=True)
     _override_gpt_profiler(_stub_item_profile(condition_assumption="New"))
     files = [
         ("images", ("full_item.jpg", _make_image(), "image/jpeg")),
@@ -3691,7 +3663,7 @@ def test_user_condition_drives_valuation_before_model_is_trusted() -> None:
 
 def test_gpt_pricing_is_used_as_primary_when_available() -> None:
     os.environ["VALUATION_PROVIDERS"] = "stub"
-    client = _build_client()
+    client = _build_client(admin=True)
     from app.deps import get_gpt_item_profiler, get_valuation_service
     from app.main import app
     from app.gpt_item_profile import GptItemProfileResult
@@ -3735,7 +3707,7 @@ def test_gpt_pricing_is_used_as_primary_when_available() -> None:
 def test_crawler_cannot_bypass_missing_exact_model_evidence() -> None:
     os.environ["VALUATION_PROVIDERS"] = "stub"
     os.environ["VALUATION_COMPS_ENABLED"] = "true"
-    client = _build_client()
+    client = _build_client(admin=True)
     from app.deps import get_gpt_item_profiler, get_valuation_service
     from app.main import app
     from app.gpt_item_profile import GptItemProfileResult

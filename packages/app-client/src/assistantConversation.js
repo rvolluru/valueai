@@ -159,10 +159,8 @@ export function chronologicalChat(parent = [], child = null, currentResults = []
       const facts = snapshot.listing?.title ? snapshot.listing : snapshot.facts || {};
       content = (snapshot.pending_type === 'confirm_analysis' ? 'Draft details ready for confirmation.' :
         snapshot.stage === 'review_ready' ? 'Listing review ready.' : `Listing status: ${snapshot.stage}.`) + '\n' +
-        ['title', 'brand', 'category', 'condition', 'size', 'estimated_value'].filter(key => facts[key] != null)
-          .map(key => key === 'estimated_value'
-            ? `Estimated value: ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: Number.isInteger(Number(facts[key])) ? 0 : 2, maximumFractionDigits: 2 }).format(Number(facts[key]))}`
-            : `${key.replaceAll('_', ' ')}: ${facts[key]}`).join('\n');
+        ['title', 'brand', 'category', 'condition', 'size'].filter(key => facts[key] != null)
+          .map(key => `${key.replaceAll('_', ' ')}: ${facts[key]}`).join('\n');
       if (snapshot.changes) content += '\nProposed changes: ' + Object.entries(snapshot.changes).map(([key, value]) => `${key}: ${value}`).join(', ');
       if (snapshot.trade?.target) content += `\nTrade: ${snapshot.trade.offered?.title || 'your item'} for ${snapshot.trade.target.title}.`;
       if (snapshot.sent_trade) content += `\nTrade request sent. Status: ${snapshot.sent_trade.status || 'sent'}.`;

@@ -1,0 +1,245 @@
+{
+  "release_date": "2026-12-18",
+  "source_hashes": {
+    "apps/api/app/payment_method_maintenance.py": "b1207a1e061488c51ccede9b113c857c77d79f6ff8c4317f80cae8f3d5b9d15b",
+    "apps/api/app/payment_history.py": "6127f9045b54f7676e60751ca47cc9d02b99f49ec0c766eeeceb31a38bfc02ff",
+    "apps/api/app/shipping_payments.py": "034bade5d5d3f237fc3c598203727b88c13218f412ed99b20ed04a5151fe96d1",
+    "apps/api/app/migrations.py": "b938d01d4d98568cac854a3ddd00b873666818e2b8343f4f533af2eca912876f",
+    "apps/api/app/analysis_worker.py": "ac5e357846ddd34455dd4f5807b39a092ebba9b1196d59b28aebd90bb2297c74",
+    "apps/api/app/main.py": "7820c60dc732dbe1d067302342f6c45db91a04e0e5b7185d6c8eb8821c3fe03f",
+    "apps/web/src/App.jsx": "bfe8dc537f0f60869e439a8fbd0026e12e14b0d1800613a926b5d62288bf246d",
+    "apps/mobile/App.js": "3afdcb78f229798baf9f6b9965c4bd97b996d7beffe634c9faef6fc4385efdd0",
+    "apps/web/src/components/TransactionHistory.jsx": "a678eca42866dd50e1916dd059dc1cbc7ddf38ef537fa1c8d0fdc66b5f52653c",
+    "apps/mobile/src/components/TransactionHistory.js": "09266b627ca407a62070e26464ef9742afb7b6ebb8728cf0d29fbf969753ff56",
+    "packages/app-client/src/profileSettings.mjs": "d0a1f43ea8c98ea7ca9764753263995416248daaf9d04cbd675802ffbf647521",
+    "apps/api/app/db.py": "ec3ade1c2e8502ed50f0049b4d011a773f28294cfbc751b46f42c16e0300064c",
+    "apps/api/app/schemas.py": "2013c1e35a31e6069d322201f9690666b5d4ced6bf02a2b84fa19e00d0dd6221",
+    "apps/api/app/settings.py": "3c02d7d30b4760b47ded74412a267203cda4c0ffed65be43716160fd9ef08bd2",
+    "apps/api/app/notification_delivery.py": "ef37614410666a1a0d074d723f26eacd1351031d01a11b59f21c34c5aac6468c",
+    "apps/api/app/payment_receipts.py": "306e063db1ebec2fc8ce7746ddb271c0dbcf3021963bbf202c0132e49d493a1d",
+    "packages/app-client/src/shippingPayment.mjs": "69518713bc5c710c13d2b53b3138d17ef87a30c1c288798fadbbb9e68d1fdf94"
+  },
+  "tests": {
+    "api_regressions": 139,
+    "client_tests": 122,
+    "analysis_guide_check": true
+  },
+  "deployments": {
+    "staging": {
+      "environment": "staging",
+      "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-staging-api:release-20261219041943",
+      "previous": {
+        "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:44",
+        "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:31"
+      },
+      "deployed": {
+        "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:45",
+        "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:32"
+      },
+      "image_digests": [
+        "sha256:90b9f98cfe82e8c6e57bc8a46005b2d0a8f268d17c1c3634b1ec3e546c370a0e"
+      ],
+      "health": 200,
+      "authenticated_routes_require_login": true,
+      "background_tracking_owner": "analysis-worker",
+      "auto_track": true,
+      "runtime_credentials_preserved": true,
+      "services": [
+        {
+          "name": "valueai-staging-api",
+          "running": 1,
+          "desired": 1
+        },
+        {
+          "name": "valueai-staging-analysis-worker",
+          "running": 1,
+          "desired": 1
+        }
+      ]
+    },
+    "prod": {
+      "environment": "prod",
+      "image": "537595754494.dkr.ecr.us-east-1.amazonaws.com/valueai-mvp-api:release-20261219041943",
+      "previous": {
+        "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:227",
+        "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:88"
+      },
+      "deployed": {
+        "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:228",
+        "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:89"
+      },
+      "image_digests": [
+        "sha256:30e2fbfec4402550a74ccfadbb664c401477e4a1643716682b8020656f84b9b9",
+        "sha256:30e2fbfec4402550a74ccfadbb664c401477e4a1643716682b8020656f84b9b9"
+      ],
+      "health": 200,
+      "authenticated_routes_require_login": true,
+      "background_tracking_owner": "analysis-worker",
+      "auto_track": true,
+      "runtime_credentials_preserved": true,
+      "services": [
+        {
+          "name": "valueai-mvp-api",
+          "running": 2,
+          "desired": 2
+        },
+        {
+          "name": "valueai-mvp-analysis-worker",
+          "running": 2,
+          "desired": 2
+        }
+      ]
+    }
+  },
+  "verification": {
+    "staging": {
+      "health": 200,
+      "payment_routes_require_auth": true,
+      "runtime_environment_and_secret_refs_preserved": true,
+      "web_bundle": "/assets/index-BlTc8qqL.js",
+      "subscription_and_failure_reason_ui_verified": true,
+      "deployed": {
+        "valueai-staging-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-api:45",
+        "valueai-staging-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-staging-analysis-worker:32"
+      }
+    },
+    "prod": {
+      "health": 200,
+      "payment_routes_require_auth": true,
+      "runtime_environment_and_secret_refs_preserved": true,
+      "web_bundle": "/assets/index-DEItzrW6.js",
+      "subscription_and_failure_reason_ui_verified": true,
+      "deployed": {
+        "valueai-mvp-api": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-api:228",
+        "valueai-mvp-analysis-worker": "arn:aws:ecs:us-east-1:537595754494:task-definition/valueai-mvp-analysis-worker:89"
+      }
+    }
+  },
+  "webhooks": {
+    "staging": {
+      "configured": false,
+      "reason": "Existing runtime has no Stripe credentials; preserved without enabling live staging payments."
+    },
+    "prod": {
+      "configured": true,
+      "existing_events_preserved": true,
+      "missing_events": [
+        "payment_method.attached",
+        "payment_method.automatically_updated",
+        "payment_method.detached",
+        "payment_method.updated"
+      ],
+      "updated": true
+    }
+  },
+  "native_api": {
+    "production_native_api_health": 200,
+    "production_native_transactions_requires_auth": 401
+  },
+  "privacy_live": {
+    "staging": {
+      "listings_checked": 3,
+      "non_admin_values_absent": true,
+      "manual_review_flags_present": true,
+      "public_share_has_no_valuation": true,
+      "health": 200,
+      "transactions_requires_auth": true,
+      "task_definition": "valueai-staging-api:45"
+    },
+    "prod": {
+      "listings_checked": 3,
+      "non_admin_values_absent": true,
+      "manual_review_flags_present": true,
+      "public_share_has_no_valuation": true,
+      "health": 200,
+      "transactions_requires_auth": true,
+      "task_definition": "valueai-mvp-api:228"
+    }
+  },
+  "mobile": [
+    {
+      "environment": "production",
+      "id": "72b290f4-72a7-48fb-825e-791f4037ba05",
+      "platform": "ANDROID",
+      "build": "18",
+      "version": "1.0.0",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/jrj4RETEkIvFojUALYY2UpproJrdOe7zCx957iCeBl4.apk",
+      "identity": "package: name='com.jouft.app' versionCode='18' versionName='1.0.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "sha256": "f70d9bd56f3d05effff375250b3db1cb38b44ac6bdbc56139672a897975de945",
+      "api_verified": "https://api.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "production",
+      "id": "f83360bf-fabb-48e3-a63b-6db0654c1038",
+      "platform": "IOS",
+      "build": "9",
+      "version": "1.0.0",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/e_vkjaIr1PHBtocMdCB79qBnWgQvpaQ3S5oMjfjcjTc.ipa",
+      "identity": {
+        "CFBundleIdentifier": "com.jouft.app",
+        "CFBundleShortVersionString": "1.0.0",
+        "CFBundleVersion": "9"
+      },
+      "sha256": "6dd6d32bfcb8c825adc3214289fd1f0d4ee4bedb34fcf05c7e9dc092bdbbc4b4",
+      "api_verified": "https://api.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "staging",
+      "id": "0abb3d15-48a0-4f6c-83b5-4bec287ca884",
+      "platform": "ANDROID",
+      "build": "10",
+      "version": "0.1.0",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/_kvKzqZFcdL0KDGNoA8YW6lY4FUSfPVA8HYw3qIZLyA.apk",
+      "identity": "package: name='com.jouft.app.dev' versionCode='10' versionName='0.1.0' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "sha256": "c7bf2e32dea0d52ba624d648234082ddbcfcb92a78c0bd1c5654d84020bff768",
+      "api_verified": "https://staging.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    },
+    {
+      "environment": "staging",
+      "id": "415a0617-aeed-4d7b-a9d3-656bc206c572",
+      "platform": "IOS",
+      "build": "75",
+      "version": "0.1.0",
+      "status": "FINISHED",
+      "artifact": "https://expo.dev/artifacts/eas/b9mSgxAsKmQoEKBUo8r9Z0x4jyMiI9xcxtvY80b9bSE.ipa",
+      "identity": {
+        "CFBundleIdentifier": "com.jouft.app.dev",
+        "CFBundleShortVersionString": "0.1.0",
+        "CFBundleVersion": "75"
+      },
+      "sha256": "e7013dd337260ddf1d1cf5cda1304983189809982097d413413ea5bcbf3cab33",
+      "api_verified": "https://staging.jouft.com",
+      "clerk_key_matches_environment": true,
+      "updated_ui_present": true
+    }
+  ],
+  "ios_submissions": {
+    "staging": {
+      "build_id": "415a0617-aeed-4d7b-a9d3-656bc206c572",
+      "state": "finished",
+      "exit_code": 0
+    },
+    "production": {
+      "build_id": "f83360bf-fabb-48e3-a63b-6db0654c1038",
+      "state": "finished",
+      "exit_code": 0
+    }
+  },
+  "android_signing": {
+    "production": {
+      "same_signing_certificate_as_previous_release": true
+    },
+    "staging": {
+      "same_signing_certificate_as_previous_release": true
+    }
+  }
+}

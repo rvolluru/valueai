@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {availableSizeCharts,resolveTagSize,tagSizeOptions,listingDisplaySize,sizeEquivalentsText,BRAND_SIZE_CHARTS} from './listingSizes.mjs'
+import {availableSizeCharts,resolveTagSize,tagSizeOptions,listingDisplaySize,sizeEquivalentsText,BRAND_SIZE_CHARTS,defaultSizeChartId} from './listingSizes.mjs'
 const gucci={brand:'Gucci',category:'clothes',subcategory:'dress',title:'Gucci dress'}
 test('Gucci stores original Italian tag separately from normalized US size',()=>{
  const result=resolveTagSize({...gucci,tagSize:'44',system:'IT',chartId:'gucci-women-tops'})
@@ -56,3 +56,24 @@ test('a mixed-gender brand never assumes a coat is menswear from one available c
  assert.equal(defaultSizeChartId({brand:'Theory',category:'clothes',subcategory:'coat',title:'Men’s wool coat'}),'theory-men-outerwear')
  assert.equal(defaultSizeChartId({brand:'Veronica Beard',category:'clothes',subcategory:'coat'}),'vb-women-outerwear')
 })
+
+test('EU and IT footwear options include half sizes with range-specific general fallback',()=>{
+ const context={brand:'Other',category:'shoes',subcategory:'loafers',title:'Loafers'};
+ assert.equal(defaultChart(context),'');
+ for(const system of ['EU','IT']) {
+  assert.ok(tagSizeOptions({system,category:'shoes'}).includes('38.5'));
+  const result=resolveTagSize({...context,tagSize:'38.5',system,chartId:'general-women-shoes'});
+  assert.equal(result.size,'US 8.5');assert.equal(result.details.conversion_kind,'general');
+  assert.equal(listingDisplaySize({size_details:result.details}),`${system} 38.5`);
+ }
+ const men=resolveTagSize({...context,tagSize:'41.5',system:'IT',chartId:'general-men-shoes'});
+ assert.equal(men.size,'US 8.5');
+ assert.throws(()=>resolveTagSize({...context,title:'Women’s loafers',tagSize:'41.5',system:'IT',chartId:'general-men-shoes'}));
+});
+function defaultChart(context){return defaultSizeChartId(context)}
+
+test('brand EU charts also accept Italian shoe tags without using general conversion',()=>{
+ const context={brand:'Theory',category:'shoes',subcategory:'flats',title:'Women’s flats'};
+ assert.deepEqual(availableSizeCharts(context).map(c=>c.id),['theory-women-shoes']);
+ assert.equal(resolveTagSize({...context,tagSize:'37',system:'IT',chartId:'theory-women-shoes'}).size,'US 6.5');
+});

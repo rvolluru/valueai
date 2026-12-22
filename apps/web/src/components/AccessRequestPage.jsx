@@ -1,3 +1,4 @@
+import { accessRequestOptions } from '../lib/accessRequestOptions.mjs'
 import CityStateInput from './CityStateInput'
 import { useEffect, useRef, useState } from 'react'
 
@@ -60,7 +61,7 @@ export default function AccessRequestPage({ apiBaseUrl }) {
     setError('')
     fetch(`${apiBaseUrl.replace(/\/$/, '')}/v1/access-request-options`, { signal: controller.signal }).then(async response => {
       if (!response.ok) throw Error('Unable to load the form. Please try again.')
-      setOptions(await response.json())
+      setOptions(accessRequestOptions(await response.json()))
     }).catch(error => { if (error.name !== 'AbortError') setError(error.message) })
     return () => controller.abort()
   }, [apiBaseUrl, retry])

@@ -25,7 +25,7 @@ phases:
   test:
     commands:
       - cd "$DEVICEFARM_TEST_PACKAGE_PATH"
-      - JOUFT_TEST_SCENARIO=android_smoke python run_remote.py
+      - JOUFT_TEST_SCENARIO=android_full python run_remote.py
   post_test:
     commands:
       - rm -f "$DEVICEFARM_LOG_DIR/appium.log"

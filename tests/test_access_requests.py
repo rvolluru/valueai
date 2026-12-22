@@ -34,6 +34,7 @@ def test_options_and_custom_brand_submission(client):
     assert http.get('/v1/admin/access-requests').status_code in [401, 403]
     app.dependency_overrides[require_admin_user] = lambda: AuthPrincipal('clerk', 'admin', {})
     result = http.get('/v1/admin/access-requests').json()
+    assert result['items'][0]['typical_value'] == '$150-300'
     assert result['items'][0]['owned_brands'] == ['Independent Designer']
     assert result['items'][0]['clothing_size'] == ['S', 'M']
     assert result['items'][0]['shoe_size'] == ['7', '7.5']
@@ -130,3 +131,20 @@ def test_notification_failure_is_logged_without_raising(monkeypatch):
     monkeypatch.setattr('app.access_requests.smtplib.SMTP', fail)
     settings = Settings(_env_file=None, email_provider='smtp', smtp_host='test')
     assert notify_admin(settings, payload(), '2026-11-23T18:00:00+00:00') == 'failed'
+
+
+def test_public_form_without_item_value_submits_under_privacy_filter(client):
+    from app.item_value_privacy import ItemValuePrivacyMiddleware
+    _,db,_=client
+    public_app=FastAPI();public_app.include_router(router)
+    public_app.add_middleware(ItemValuePrivacyMiddleware)
+    public_app.dependency_overrides[get_db]=lambda:db
+    with TestClient(public_app) as public:
+        options=public.get('/v1/access-request-options').json()
+        from app.access_request_choices import TYPICAL_TRADE_VALUE_RANGES
+        assert options['typical_values'] == list(TYPICAL_TRADE_VALUE_RANGES)
+        body=payload();body.pop('typical_value')
+        response=public.post('/v1/access-requests',json=body)
+        assert response.status_code==201,response.text
+        assert db.fetchone('SELECT COUNT(*) FROM access_requests')[0]==1
+        assert public.get('/v1/admin/access-requests').status_code in [401,403]

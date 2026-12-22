@@ -32,7 +32,7 @@ def main():
     if credentials.get('clerk_session_id'):
         environment['JOUFT_TEST_CLERK_SESSION_A'] = credentials['clerk_session_id']
     scenario = environment.get('JOUFT_TEST_SCENARIO', 'create')
-    tests = {'create': 'tests/test_create_listing.py',
+    tests = {'ios_regression': 'tests/test_ios_regression.py', 'create': 'tests/test_create_listing.py',
              'review_publish': 'tests/test_review_publish.py',
              'review_publish_existing': 'tests/test_review_publish_existing.py',
              'android_smoke': 'tests/test_android_regression.py',
