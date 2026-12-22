@@ -107,7 +107,7 @@ test('account and email settings save explicitly and recover from partial failur
  await first.fill(previousName);await email.click();
  await page.getByRole('button',{name:'Save Account',exact:true}).click();
  await expect(page.getByRole('button',{name:'Save Account',exact:true})).toBeDisabled();
- await expect(page.getByText('Account saved.',{exact:true})).toBeVisible();
+ await expect(page.getByRole('main').getByText('Account saved.',{exact:true})).toBeVisible();
 });
 
 test('cancel restores account and email changes without saving',async({page})=>{
