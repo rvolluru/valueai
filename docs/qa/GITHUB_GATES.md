@@ -17,3 +17,6 @@ PostgreSQL, and provider acceptance suites. PostgreSQL runs in its dedicated
 disposable CI service; provider and physical-device acceptance require controlled
 external environments.
 Uncommitted local tests do not run on GitHub until published with their source.
+
+Normal application deployments now use the protected GitHub workflow; see
+[GitHub deployment](GITHUB_DEPLOYMENT.md) for staging/production selection and validation.

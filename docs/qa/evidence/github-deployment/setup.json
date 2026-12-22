@@ -1,0 +1,19 @@
+{
+  "repository": "rvolluru/valueai",
+  "region": "us-east-1",
+  "oidc_provider": "arn:aws:iam::537595754494:oidc-provider/token.actions.githubusercontent.com",
+  "environments": [
+    {
+      "environment": "staging",
+      "role": "arn:aws:iam::537595754494:role/jouft-github-deploy-staging",
+      "allowed_branch": "main",
+      "runtime_secret": "valueai/staging/runtime"
+    },
+    {
+      "environment": "production",
+      "role": "arn:aws:iam::537595754494:role/jouft-github-deploy-production",
+      "allowed_branch": "main",
+      "runtime_secret": "valueai/prod/runtime"
+    }
+  ]
+}

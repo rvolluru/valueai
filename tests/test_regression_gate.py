@@ -6,8 +6,10 @@ ROOT=Path(__file__).resolve().parents[1]
 def test_production_workflow_requires_all_regression_layers():
     workflow=(ROOT/'.github/workflows/deploy-prod.yml').read_text()
     assert 'uses: ./.github/workflows/regression.yml' in workflow
-    assert 'needs: [privacy, regression]' in workflow
-    assert '"model": settings.gpt_new_listing_pricing_model' in workflow
+    assert 'needs: [plan, privacy, regression]' in workflow
+    assert 'scripts/github_deployment.py' in workflow
+    assert 'role-to-assume:' in workflow
+    assert 'aws-access-key-id:' not in workflow
     assert '"model": "gpt-5-nano"' not in workflow
     suite=(ROOT/'.github/workflows/regression.yml').read_text()
     for name in ('host:','postgres:','browser:','native-components:'):

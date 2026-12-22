@@ -90,12 +90,14 @@ def test_runner_uses_private_seekable_json_and_removes_it(monkeypatch):
     assert not paths[0].exists()
 
 
-def test_deployment_gate_precedes_both_rollout_modes_and_uses_new_image():
+def test_deployment_gate_precedes_service_changes_and_uses_new_image():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github/workflows/deploy-prod.yml").read_text()
-    gate = workflow.index("name: Migrate database before application rollout")
-    assert gate < workflow.index("name: Fast deploy API image")
-    assert gate < workflow.index("name: Terraform apply (new image)")
+    assert 'Migrate and deploy while preserving runtime configuration' in workflow
+    source = (root / 'scripts/deploy_preserving_runtime.py').read_text()
+    migration = source.index("'run_ecs_migrations.py'")
+    assert migration < source.index('ecs.update_service(')
+    assert "'--image', args.image" in source[migration:migration + 180]
     spec = importlib.util.spec_from_file_location("migration_runner", root / "scripts/run_ecs_migrations.py")
     runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(runner)
@@ -111,17 +113,20 @@ def test_deployment_gate_precedes_both_rollout_modes_and_uses_new_image():
     assert original["containerDefinitions"][0]["image"] == "old"
 
 
-def test_assistant_release_enables_build_flags_preserves_runtime_and_smokes_migrated_tables():
+def test_assistant_build_flags_follow_existing_runtime_and_rollout_uses_migrations():
     root = Path(__file__).resolve().parents[1]
     workflow = (root / '.github/workflows/deploy-prod.yml').read_text()
     docker = (root / 'apps/api/Dockerfile').read_text()
     for flag in ('VITE_LISTING_AGENT_ENABLED', 'VITE_ASSISTANT_CONVERSATIONS_ENABLED'):
-        assert '--build-arg ' + flag + '=true' in workflow
+        assert '--build-arg \"' + flag + '=$' + flag + '\"' in workflow
         assert 'ARG ' + flag + '="false"' in docker
     for flag in ('LISTING_AGENT_ENABLED', 'ASSISTANT_CONVERSATIONS_ENABLED'):
         assert 'upsert_env("' + flag + '"; "true")' not in workflow
-    assert 'preserve_runtime:' in workflow
-    assert 'SELECT COUNT(*) FROM assistant_conversations' in workflow
+    assert 'scripts/github_deployment.py' in workflow
+    assert 'scripts/deploy_preserving_runtime.py' in workflow
+    assert 'terraform apply' not in workflow
+    migration = (root / 'scripts/run_ecs_migrations.py').read_text()
+    assert '\"python\", \"-m\", \"app.migrations\"' in migration
 
 
 @pytest.mark.parametrize("exit_code", [0, 1, None])
