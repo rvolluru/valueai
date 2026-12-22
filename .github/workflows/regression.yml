@@ -46,6 +46,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npm --prefix apps/mobile ci
       - name: Run shared, web, and mobile JavaScript tests
         run: |
           mapfile -t tests < <(find packages/app-client/src apps/web/src/lib apps/mobile/src/lib -type f \( -name '*.test.mjs' -o -name '*.test.js' \) | sort)
