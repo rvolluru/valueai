@@ -29,7 +29,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: pip install -e '.[dev]'
+      - run: pip install -e '.[dev]' 'Appium-Python-Client>=4,<6'
       - run: mkdir -p output/regression
       - run: python -m pytest tests --ignore=tests/devicefarm --ignore=tests/postgres --ignore=tests/acceptance -q --junitxml=output/regression/host.xml
       - uses: actions/upload-artifact@v4
