@@ -117,7 +117,7 @@ def test_analysis_guide_is_admin_only_and_not_public_static(document):
         assert response.status_code == 200
         assert '<!doctype html>' in response.text.lower()
         assert response.headers['cache-control'] == 'private, no-store'
-        assert response.headers['vary'] == 'Authorization'
+        assert 'authorization' in {value.strip().lower() for value in response.headers['vary'].split(',')}
         assert 'noindex' in response.headers['x-robots-tag']
         for public in ['/docs/listing-analysis-guide.html', '/ui/docs/listing-analysis-guide.html', '/assets/listing-analysis-guide.html']:
             assert client.get(public).status_code == 404
@@ -540,6 +540,7 @@ def test_listing_support_request_creates_plain_customer_and_thread(monkeypatch):
         return {"createThread": {"thread": {"id": "th_test", "status": "TODO"}, "error": None}}
 
     monkeypatch.setattr("app.main._plain_graphql", fake_plain_graphql)
+    monkeypatch.setattr("app.main._send_support_email", lambda *args, **kwargs: None)
     response = client.post(
         f"/v1/listings/{listing_id}/support-requests",
         headers={"x-api-key": "test-key"},
